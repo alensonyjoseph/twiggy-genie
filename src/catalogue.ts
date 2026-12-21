@@ -13,6 +13,8 @@ export const restaurant = z.object({
   ...coords,
   centre: z.object(coords),
   open: z.boolean(),
+  open_hours: z.string().optional(),
+  price_band: z.number().optional(),
   hours: z.array(z.tuple([minute, minute])).optional(),
 })
 export const dish = z.object({
@@ -20,6 +22,7 @@ export const dish = z.object({
   restaurant_id: id,
   name: id,
   price: money,
+  dish_rating: z.number().optional(),
   kind: z.enum(['veg', 'egg', 'meat']),
   jain: z.boolean(),
   allergens: z.array(id).nullable(),
@@ -43,6 +46,10 @@ export const filters = z.object({
 })
 export type Filters = z.infer<typeof filters>
 export const display = dish.extend({
+  veg_type: z.enum(['veg', 'nonveg', 'egg']),
+  jain_friendly: z.boolean(),
+  spice_level: z.number(),
+  prep_minutes: z.number(),
   restaurant_name: id,
   cuisine: z.array(id),
   rating: z.number(),
@@ -131,6 +138,10 @@ export async function catalogue(db: Conn, p: Profile, ids?: string[]) {
     const distance = km(r, p)
     return {
       ...dish,
+      veg_type: dish.kind === 'meat' ? 'nonveg' : dish.kind,
+      jain_friendly: dish.jain,
+      spice_level: dish.spice,
+      prep_minutes: dish.prep,
       restaurant_name: r.name,
       cuisine: r.cuisine,
       rating: r.rating,

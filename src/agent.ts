@@ -129,7 +129,7 @@ export async function chat(owner: string, token: string, action: Action, emit: E
       return await edit({
         dish_id: action.dish,
         operation: action.operation,
-        quantity: action.quantity,
+        quantity: action.quantity ?? (action.operation ? 1 : (saved?.quantity ?? 1)),
         constraints,
       })
     }
@@ -156,7 +156,7 @@ export async function chat(owner: string, token: string, action: Action, emit: E
       })
     }
     if (
-      /^(order|food|something|hi|hello|help|i am hungry|i'm hungry|order food|change it|swap it)[.! ]*$/.test(
+      /^(order|food|something(?: nice| good| tasty| delicious)?|anything|hi|hello|help|i am hungry|i'm hungry|order food|change it|swap it)[.! ]*$/.test(
         text,
       )
     )
@@ -165,19 +165,51 @@ export async function chat(owner: string, token: string, action: Action, emit: E
     if (/\b(cheaper|faster|change|swap|replace)\b/.test(text) && cart.items.length > 1 && !item)
       return send('Which dish should I change?')
     if (swap && !item) return send('Which dish should I replace?')
-    // Relative spice changes already specify both the reference dish and comparison.
-    const deterministic =
-      swap &&
-      /^(swap|replace) (the )?[a-z ]{1,40} (for|with) something (less spicy|milder)[.! ]*$/.test(
-        text,
+    // Resolve explicit names against the catalogue, including dishes sold in other cities.
+    // Only names enter this lookup. Restaurant prose never enters the model context.
+    const vocabulary = (
+      await pool().query(
+        "SELECT DISTINCT lower(data->>'name') AS name, 'dish' AS kind FROM dishes UNION SELECT DISTINCT lower(data->'cuisine'->>0), 'cuisine' FROM restaurants",
       )
-    const parsed = deterministic ? null : await interpret(text)
+    ).rows as { name: string; kind: string }[]
+    const clean = text.replace(/biryanis\b/g, 'biryani')
+    const dishes = new Set<string>()
+    let cuisine: string | undefined
+    for (const { name, kind } of vocabulary) {
+      if (kind === 'cuisine') {
+        if (clean.includes(name) || clean.includes(name.replace(/s$/, ''))) cuisine = name
+        continue
+      }
+      const base = name.split(' (')[0]
+      for (const title of [base, base.split(' ').slice(-2).join(' ')]) {
+        if ((' ' + clean.replace(/[,.!?]/g, ' ') + ' ').includes(' ' + title + ' '))
+          dishes.add(title)
+      }
+    }
+    const named = [...dishes].sort((a, b) => b.length - a.length)[0]
+    const from = text.match(/\bfrom\s+([^,?!]+?)(?:,|\s+under|\s+within|$)/)?.[1]?.trim()
+    const countText = text.match(
+      /(?:\bfor\s+|^(?:order |add |get me )?)(one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b/,
+    )?.[1]
+    const portions = countText
+      ? Number(countText) ||
+        'zero one two three four five six seven eight nine ten'.split(' ').indexOf(countText)
+      : undefined
+    const explicit = Boolean(
+      named ||
+      cuisine ||
+      from ||
+      swap ||
+      /\bjain\b|\b(?:vegetarian|veg)\b.*\b(?:lunch|dinner|breakfast)\b/.test(text),
+    )
+    const parsed = explicit ? null : await interpret(text)
     if (parsed) emit('usage', parsed.metrics)
     if (parsed && !parsed.metrics.toolCall)
       return send('Which dish or cuisine should I search for?')
-    const proposal = parsed?.proposal ?? {}
-    const { mode, quantity: requested, ...f } = proposal
-
+    const { mode, quantity: requested, ...f } = parsed?.proposal ?? {}
+    if (named || from) f.query = from ?? named
+    if (cuisine && !named) f.cuisine = cuisine
+    const number = swap ? item!.quantity : (portions ?? requested ?? 1)
     const budget = text.match(
       /(?:under|below|within|budget(?: of)?|up to|less than|max)\s*(?:rs\.?|₹|inr)?\s*([\d,]+(?:\.\d+)?)/i,
     )
@@ -198,17 +230,30 @@ export async function chat(owner: string, token: string, action: Action, emit: E
       f.max_spice = item ? Math.max(0, item.spice - 1) : 1
     } else if (/spicy/.test(text)) f.min_spice = 3
     if (
+      !named &&
+      !from &&
       f.query &&
       (!text.includes(f.query.toLowerCase()) ||
         /something|anything|spicy|food|vegetarian/i.test(f.query))
     )
       delete f.query
-    if (f.cuisine && !text.includes(f.cuisine.toLowerCase())) delete f.cuisine
+    if (!cuisine && f.cuisine && !text.includes(f.cuisine.toLowerCase())) delete f.cuisine
     if (swap) {
       delete f.query
       const target = text.match(/(?:for|with) (.+)$/)?.[1]
       if (target && !/something|anything|spicy|milder/.test(target)) f.query = target
     }
+    if (/\blight\b/.test(text) && !f.max_spice) f.max_spice = 2
+    if (
+      !f.query &&
+      !f.cuisine &&
+      !/\b(spicy|mild|jain|lunch|dinner|breakfast|meal|vegetarian|veg|quick|cheap|popular|recommend|budget|food|dish|dishes)\b/.test(
+        text,
+      ) &&
+      !f.max_price &&
+      !swap
+    )
+      return send('Which dish or cuisine should I look for?')
     const search = await call('search_restaurants', { ...f, limit: 30 })
     const matches = search.restaurants
       .flatMap((r) => r.dishes)
@@ -217,11 +262,48 @@ export async function chat(owner: string, token: string, action: Action, emit: E
           (!cart.items.length || d.restaurant_id === cart.items[0].restaurant_id) &&
           (!swap || d.id !== item?.id),
       )
-    const candidate = matches.find((d) => !swap || d.id !== item?.id)
-    if (!candidate)
-      return send(
-        'I found no match within those limits. Which preference would you like to change?',
+    const profile = (await pool().query('SELECT profile FROM accounts WHERE id=$1', [owner]))
+      .rows[0].profile
+    const remaining =
+      Math.min(profile.budget, f.max_price ?? Infinity) - cart.total + (swap ? item!.subtotal : 0)
+    const candidate = matches.find(
+      (d) => Math.round(d.price * 100) * number <= Math.round(remaining * 100),
+    )
+    if (!candidate) {
+      if (swap)
+        return send(
+          'No matching replacement is available here. Would you like to keep the original cart?',
+        )
+      if (!f.query && !f.cuisine)
+        return send('No match fits those limits. Which preference would you like to change?')
+      const { query, cuisine, ...safe } = f
+      const nearby = await call('search_restaurants', { ...safe, limit: 30 })
+      const words = (query ?? cuisine ?? '').split(' ').filter((w) => w.length > 3)
+      const choices = nearby.restaurants
+        .flatMap((r) => r.dishes)
+        .filter(
+          (d) =>
+            Math.round(d.price * 100) * number <= Math.round(remaining * 100) &&
+            (!cart.items.length || d.restaurant_id === cart.items[0].restaurant_id),
+        )
+      const score = (d: (typeof choices)[number]) =>
+        words.filter((w) => d.name.toLowerCase().includes(w)).length
+      choices.sort((a, b) => score(b) - score(a))
+      const alternatives = choices.slice(0, 3)
+      const why =
+        'I can’t order that selection within your location, diet, allergy and budget limits. '
+      if (!alternatives.length) return send(why + 'Would you like to change the budget or meal?')
+      await pool().query(
+        "UPDATE accounts SET context=jsonb_set(context,'{options}',$2::jsonb) WHERE id=$1 AND revision=$3",
+        [
+          owner,
+          JSON.stringify({ ids: alternatives.map((d) => d.id), filters: safe, quantity: number }),
+          cart.revision,
+        ],
       )
+      emit('options', alternatives)
+      return send(why + 'These are alternatives for ' + number + '. Which would you prefer?')
+    }
     if (
       !swap &&
       (/^(show|list|find|suggest|recommend|what|which|browse)/.test(text) ||
@@ -241,7 +323,7 @@ export async function chat(owner: string, token: string, action: Action, emit: E
     const constraints: Filters = f
     await edit({
       dish_id: candidate.id,
-      quantity: swap ? item?.quantity : (requested ?? 1),
+      quantity: number,
       operation: swap ? 'swap' : 'add',
       replace_id: swap ? item?.id : undefined,
       constraints,
