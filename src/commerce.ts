@@ -1,93 +1,170 @@
-import {isDeepStrictEqual} from 'node:util'
-import {tx,secret,digest,requireThat,type Conn} from './db'
-import {catalogue,matches,quote,type Filters,type Line,type Item} from './catalogue'
-import {inputs,outputs,type Tool} from './tools'
-import {profile,type Profile} from './accounts'
+import { isDeepStrictEqual } from 'node:util'
+import { tx, secret, digest, requireThat, type Conn } from './db'
+import { catalogue, matches, quote, type Filters, type Line, type Item } from './catalogue'
+import { inputs, outputs, type Tool } from './tools'
+import { profile, type Profile } from './accounts'
 
-async function change(db:Conn,owner:string,cart:Line[],constraints:Filters={}){
- await db.query('DELETE FROM approvals WHERE owner=$1',[owner])
- await db.query('UPDATE accounts SET cart=$2,revision=revision+1,context=$3 WHERE id=$1',[owner,JSON.stringify(cart),{constraints}])
+async function change(db: Conn, owner: string, cart: Line[], constraints: Filters = {}) {
+  await db.query('DELETE FROM approvals WHERE owner=$1', [owner])
+  await db.query('UPDATE accounts SET cart=$2,revision=revision+1,context=$3 WHERE id=$1', [
+    owner,
+    JSON.stringify(cart),
+    { constraints },
+  ])
 }
-export async function updateProfile(owner:string,input:unknown){
- const parsed=profile.parse(input)
- return tx(async db=>{
- await db.query('UPDATE accounts SET profile=$2 WHERE id=$1',[owner,parsed])
- await change(db,owner,[])
- return parsed
- })
+export async function updateProfile(owner: string, input: unknown) {
+  const parsed = profile.parse(input)
+  return tx(async (db) => {
+    await db.query('UPDATE accounts SET profile=$2 WHERE id=$1', [owner, parsed])
+    await change(db, owner, [])
+    return parsed
+  })
 }
-function tighten(a:Filters,b:Filters):Filters{
- const diets=['jain','veg','eggetarian','nonveg'] as const
- const strict=(d:Filters['diet'])=>diets.indexOf(d??'nonveg')
- return {diet:diets[Math.min(strict(a.diet),strict(b.diet))],veg:a.veg||b.veg,
- allergens:[...new Set([...a.allergens??[],...b.allergens??[]])],
- max_price:Math.min(a.max_price??1e6,b.max_price??1e6),max_eta:Math.min(a.max_eta??1e6,b.max_eta??1e6)}
+function tighten(a: Filters, b: Filters): Filters {
+  const diets = ['jain', 'veg', 'eggetarian', 'nonveg'] as const
+  const strict = (d: Filters['diet']) => diets.indexOf(d ?? 'nonveg')
+  return {
+    diet: diets[Math.min(strict(a.diet), strict(b.diet))],
+    veg: a.veg || b.veg,
+    allergens: [...new Set([...(a.allergens ?? []), ...(b.allergens ?? [])])],
+    max_price: Math.min(a.max_price ?? 1e6, b.max_price ?? 1e6),
+    max_eta: Math.min(a.max_eta ?? 1e6, b.max_eta ?? 1e6),
+  }
 }
-async function track(db:Conn,owner:string,id:string,cancel:boolean){
- const row=(await db.query('SELECT *, extract(epoch FROM (clock_timestamp()-placed)) elapsed FROM orders WHERE owner=$1 AND id::text=$2 FOR UPDATE',[owner,id])).rows[0]
- requireThat(row,'Order not found',404)
- const stages=['PLACED','ACCEPTED','PREPARING','OUT_FOR_DELIVERY','DELIVERED']
- const status=stages[Math.min(4,Math.max(0,Math.floor(Number(row.elapsed)/15)))]
- if(cancel){
- requireThat(status!=='DELIVERED'||row.cancelled,'Already delivered')
- await db.query('UPDATE orders SET cancelled=true WHERE id=$1',[row.id])
- }
- return {order_id:row.id,placed_at:row.placed.toISOString(),cart:row.snapshot,status:cancel||row.cancelled?'CANCELLED':status}
+async function track(db: Conn, owner: string, id: string, cancel: boolean) {
+  const row = (
+    await db.query(
+      'SELECT *, extract(epoch FROM (clock_timestamp()-placed)) elapsed FROM orders WHERE owner=$1 AND id::text=$2 FOR UPDATE',
+      [owner, id],
+    )
+  ).rows[0]
+  requireThat(row, 'Order not found', 404)
+  const stages = ['PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED']
+  const status = stages[Math.min(4, Math.max(0, Math.floor(Number(row.elapsed) / 15)))]
+  if (cancel) {
+    requireThat(status !== 'DELIVERED' || row.cancelled, 'Already delivered')
+    await db.query('UPDATE orders SET cancelled=true WHERE id=$1', [row.id])
+  }
+  return {
+    order_id: row.id,
+    placed_at: row.placed.toISOString(),
+    cart: row.snapshot,
+    status: cancel || row.cancelled ? 'CANCELLED' : status,
+  }
 }
-export async function execute<T extends Tool>(owner:string,name:T,raw:unknown){
- requireThat(Object.hasOwn(inputs,name),'Unknown tool')
- const result=await tx(async db=>{
- const account=(await db.query('SELECT * FROM accounts WHERE id=$1 FOR UPDATE',[owner])).rows[0]
- requireThat(account,'No account',401)
- const p:Profile=account.profile,cart:Line[]=account.cart,revision:number=account.revision
- const limits:Filters=account.context.constraints??{}
- if(name==='track_order'||name==='cancel_order')return track(db,owner,inputs.track_order.parse(raw).order_id,name==='cancel_order')
- if(name==='search_restaurants'||name==='get_menu'){
- const f=name==='get_menu'?inputs.get_menu.parse(raw):inputs.search_restaurants.parse(raw)
- const visible=(await catalogue(db,p)).filter(d=>matches(d,p,f)).sort((a,b)=>b.rating-a.rating||a.eta-b.eta||a.price-b.price||a.id.localeCompare(b.id))
- if('restaurant_id' in f)return {restaurant_id:f.restaurant_id,dishes:visible.filter(d=>d.restaurant_id===f.restaurant_id)}
- const groups=new Map<string,Item[]>()
- for(const d of visible){if(!groups.has(d.restaurant_id))groups.set(d.restaurant_id,[]);groups.get(d.restaurant_id)!.push(d)}
- return {restaurants:[...groups.values()].slice(0,f.limit??120).map(dishes=>{const d=dishes[0];return {restaurant_id:d.restaurant_id,name:d.restaurant_name,cuisine:d.cuisine,rating:d.rating,eta:Math.min(...dishes.map(d=>d.eta)),dishes}})}
- }
- if(name==='add_to_cart'){
- const a=inputs.add_to_cart.parse(raw)
- requireThat(a.expected_revision===undefined||a.expected_revision===revision,'Cart changed. Review it again.',409)
- const next=cart.filter(l=>l.dish_id!==a.dish_id)
- const current=cart.find(l=>l.dish_id===a.dish_id)
- if(a.operation==='swap'){
- const index=next.findIndex(l=>l.dish_id===a.replace_id)
- requireThat(index>=0,'Select an existing dish to replace');next.splice(index,1)
- }
- if(a.operation==='set'||a.operation==='remove')requireThat(current,'Dish not in cart')
- if(a.operation!=='remove'){
- const quantity=a.quantity+(a.operation==='set'?0:current?.quantity??0)
- requireThat(quantity<=99,'Quantity too high')
- next.push({dish_id:a.dish_id,quantity})
- }
- const constraints=next.length?tighten(limits,a.constraints??{}):{}
- const result=await quote(db,p,next,constraints)
- await change(db,owner,next,constraints)
- return {...result,revision:revision+1}
- }
- const snapshot={...await quote(db,p,cart,limits),revision}
- if(name==='view_cart')return snapshot
- requireThat(cart.length,'Cart is empty')
- async function issue(extra:boolean){
- const key=secret()
- await db.query('DELETE FROM approvals WHERE owner=$1',[owner])
- const {rows}=await db.query('INSERT INTO approvals(digest,owner,revision,snapshot,extra) VALUES($1,$2,$3,$4,$5) RETURNING expires',[digest(key),owner,revision,snapshot,extra])
- return {confirmation_id:key,expires_at:rows[0].expires.toISOString()}
- }
- if(name==='preview_order')return {...snapshot,...await issue(false),requires_extra_confirmation:snapshot.total>2000}
- const a=inputs.place_order.parse(raw)
- const approval=(await db.query('DELETE FROM approvals WHERE owner=$1 AND digest=$2 AND revision=$3 AND expires>clock_timestamp() RETURNING *',[owner,digest(a.confirmation_id),revision])).rows[0]
- requireThat(approval&&isDeepStrictEqual(approval.snapshot,snapshot),'Confirmation invalid or expired. Preview again.',409)
- if(snapshot.total>2000&&!approval.extra)return {status:'EXTRA_CONFIRMATION_REQUIRED',cart:snapshot,...await issue(true)}
- requireThat(!approval.extra||a.confirm_high_value,'Explicit extra approval required')
- const order=(await db.query('INSERT INTO orders(owner,revision,snapshot) VALUES($1,$2,$3) RETURNING id',[owner,revision,snapshot])).rows[0]
- await change(db,owner,[])
- return {status:'PLACED',order_id:order.id,cart:snapshot}
- })
- return outputs[name].parse(result) as import('zod').output<(typeof outputs)[T]>
+export async function execute<T extends Tool>(owner: string, name: T, raw: unknown) {
+  requireThat(Object.hasOwn(inputs, name), 'Unknown tool')
+  const result = await tx(async (db) => {
+    const account = (await db.query('SELECT * FROM accounts WHERE id=$1 FOR UPDATE', [owner]))
+      .rows[0]
+    requireThat(account, 'No account', 401)
+    const p: Profile = account.profile,
+      cart: Line[] = account.cart,
+      revision: number = account.revision
+    const limits: Filters = account.context.constraints ?? {}
+    if (name === 'track_order' || name === 'cancel_order')
+      return track(db, owner, inputs.track_order.parse(raw).order_id, name === 'cancel_order')
+    if (name === 'search_restaurants' || name === 'get_menu') {
+      const f =
+        name === 'get_menu' ? inputs.get_menu.parse(raw) : inputs.search_restaurants.parse(raw)
+      const visible = (await catalogue(db, p))
+        .filter((d) => matches(d, p, f))
+        .sort(
+          (a, b) =>
+            b.rating - a.rating || a.eta - b.eta || a.price - b.price || a.id.localeCompare(b.id),
+        )
+      if ('restaurant_id' in f)
+        return {
+          restaurant_id: f.restaurant_id,
+          dishes: visible.filter((d) => d.restaurant_id === f.restaurant_id),
+        }
+      const groups = new Map<string, Item[]>()
+      for (const d of visible) {
+        if (!groups.has(d.restaurant_id)) groups.set(d.restaurant_id, [])
+        groups.get(d.restaurant_id)!.push(d)
+      }
+      return {
+        restaurants: [...groups.values()].slice(0, f.limit ?? 120).map((dishes) => {
+          const d = dishes[0]
+          return {
+            restaurant_id: d.restaurant_id,
+            name: d.restaurant_name,
+            cuisine: d.cuisine,
+            rating: d.rating,
+            eta: Math.min(...dishes.map((d) => d.eta)),
+            dishes,
+          }
+        }),
+      }
+    }
+    if (name === 'add_to_cart') {
+      const a = inputs.add_to_cart.parse(raw)
+      requireThat(
+        a.expected_revision === undefined || a.expected_revision === revision,
+        'Cart changed. Review it again.',
+        409,
+      )
+      const next = cart.filter((l) => l.dish_id !== a.dish_id)
+      const current = cart.find((l) => l.dish_id === a.dish_id)
+      if (a.operation === 'swap') {
+        const index = next.findIndex((l) => l.dish_id === a.replace_id)
+        requireThat(index >= 0, 'Select an existing dish to replace')
+        next.splice(index, 1)
+      }
+      if (a.operation === 'set' || a.operation === 'remove')
+        requireThat(current, 'Dish not in cart')
+      if (a.operation !== 'remove') {
+        const quantity = a.quantity + (a.operation === 'set' ? 0 : (current?.quantity ?? 0))
+        requireThat(quantity <= 99, 'Quantity too high')
+        next.push({ dish_id: a.dish_id, quantity })
+      }
+      const constraints = next.length ? tighten(limits, a.constraints ?? {}) : {}
+      const result = await quote(db, p, next, constraints)
+      await change(db, owner, next, constraints)
+      return { ...result, revision: revision + 1 }
+    }
+    const snapshot = { ...(await quote(db, p, cart, limits)), revision }
+    if (name === 'view_cart') return snapshot
+    requireThat(cart.length, 'Cart is empty')
+    async function issue(extra: boolean) {
+      const key = secret()
+      await db.query('DELETE FROM approvals WHERE owner=$1', [owner])
+      const { rows } = await db.query(
+        'INSERT INTO approvals(digest,owner,revision,snapshot,extra) VALUES($1,$2,$3,$4,$5) RETURNING expires',
+        [digest(key), owner, revision, snapshot, extra],
+      )
+      return { confirmation_id: key, expires_at: rows[0].expires.toISOString() }
+    }
+    if (name === 'preview_order')
+      return {
+        ...snapshot,
+        ...(await issue(false)),
+        requires_extra_confirmation: snapshot.total > 2000,
+      }
+    const a = inputs.place_order.parse(raw)
+    const approval = (
+      await db.query(
+        'DELETE FROM approvals WHERE owner=$1 AND digest=$2 AND revision=$3 AND expires>clock_timestamp() RETURNING *',
+        [owner, digest(a.confirmation_id), revision],
+      )
+    ).rows[0]
+    requireThat(
+      approval && isDeepStrictEqual(approval.snapshot, snapshot),
+      'Confirmation invalid or expired. Preview again.',
+      409,
+    )
+    if (snapshot.total > 2000 && !approval.extra)
+      return { status: 'EXTRA_CONFIRMATION_REQUIRED', cart: snapshot, ...(await issue(true)) }
+    requireThat(!approval.extra || a.confirm_high_value, 'Explicit extra approval required')
+    const order = (
+      await db.query('INSERT INTO orders(owner,revision,snapshot) VALUES($1,$2,$3) RETURNING id', [
+        owner,
+        revision,
+        snapshot,
+      ])
+    ).rows[0]
+    await change(db, owner, [])
+    return { status: 'PLACED', order_id: order.id, cart: snapshot }
+  })
+  return outputs[name].parse(result) as import('zod').output<(typeof outputs)[T]>
 }

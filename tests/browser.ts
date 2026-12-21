@@ -1,59 +1,77 @@
-import {chromium} from 'playwright'
-import {randomUUID} from 'node:crypto'
+import { chromium } from 'playwright'
+import { randomUUID } from 'node:crypto'
 import assert from 'node:assert/strict'
-import {setup,testProfile} from './fixtures'
-import {pool} from '../src/db'
+import { setup, testProfile } from './fixtures'
+import { pool } from '../src/db'
 process.loadEnvFile('.env.local')
-async function main(){
- const base=process.env.BROWSER_TARGET??process.env.APP_ORIGIN!
- const local=base==='http://127.0.0.1:3188'
- if(local)await setup()
- if(!local&&!process.env.BROWSER_CITY)throw Error('Specify an official BROWSER_CITY for deployment checks')
- const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome',headless:true})
- try{
- const ctx=await browser.newContext({viewport:{width:1280,height:820}})
- const p=await ctx.newPage()
- p.on('pageerror',e=>console.log('browser error',e.message))
- const button=(name:string)=>p.getByRole('button',{name,exact:true})
- const fit=async()=>assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1))
- await p.goto(base)
- await p.getByLabel('Email').fill(randomUUID()+'@example.test')
- await p.getByLabel('Password').fill(randomUUID())
- await p.getByLabel('City').selectOption(local?testProfile.city:process.env.BROWSER_CITY!)
- await p.getByLabel('Delivery address').fill(testProfile.address)
- await p.getByLabel('Allergens').fill('peanut')
- await p.getByLabel('Budget').fill('300')
- await button('Create account').click()
- const input=p.getByLabel('Message Genie')
- await input.waitFor()
- const send=async(text:string)=>{await input.fill(text);await input.press('Enter')}
- await fit()
- await send("Order something spicy under ₹300 in 30 minutes, no peanuts, I'm vegetarian")
- const confirm=button('Yes, confirm')
- await confirm.waitFor({timeout:120000})
- const first=await p.locator('.total b').innerText()
- assert.ok(Number(first.replace('₹',''))<=300)
- if(local)assert.equal(first,'₹120.25')
- await p.setViewportSize({width:375,height:812})
- await fit()
- if(local){
- await send('make it two')
- await p.locator('.total b').getByText('₹240.50').or(p.locator('.total b').filter({hasText:'₹240.50'})).first().waitFor()
- await confirm.waitFor()
- }
- await fit()
- await confirm.click()
- const badge=p.locator('.tracking strong')
- await badge.waitFor()
- console.log('PASS incognito context, 1280px and 375px, signup, preview, confirm',await badge.innerText())
- for(const stage of ['ACCEPTED','PREPARING','OUT FOR DELIVERY','DELIVERED']){
- await badge.filter({hasText:stage}).waitFor({timeout:30000})
- console.log('PASS real-time SSE',stage)
- }
- await fit()
- await button('Sign out').click()
- await button('Create account').waitFor()
- console.log('PASS sign out')
- }finally{await browser.close()}
+async function main() {
+  const base = process.env.BROWSER_TARGET ?? process.env.APP_ORIGIN!
+  const local = /^http:\/\/127\.0\.0\.1:318[89]$/.test(base)
+  if (local) await setup()
+  if (!local && !process.env.BROWSER_CITY)
+    throw Error('Specify an official BROWSER_CITY for deployment checks')
+  const browser = await chromium.launch({
+    channel: process.env.CHROME_CHANNEL || 'chrome',
+    headless: true,
+  })
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 820 } })
+    const p = await ctx.newPage()
+    p.on('pageerror', (e) => console.log('browser error', e.message))
+    const button = (name: string) => p.getByRole('button', { name, exact: true })
+    const fit = async () =>
+      assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
+    await p.goto(base)
+    await p.getByLabel('Email').fill(randomUUID() + '@example.test')
+    await p.getByLabel('Password').fill(randomUUID())
+    await p.getByLabel('City').selectOption(local ? testProfile.city : process.env.BROWSER_CITY!)
+    await p.getByLabel('Delivery address').fill(testProfile.address)
+    await p.getByLabel('Allergens').fill('peanut')
+    await p.getByLabel('Budget').fill('300')
+    await button('Create account').click()
+    const input = p.getByLabel('Message Genie')
+    await input.waitFor()
+    const send = async (text: string) => {
+      await input.fill(text)
+      await input.press('Enter')
+    }
+    await fit()
+    await send("Order something spicy under ₹300 in 30 minutes, no peanuts, I'm vegetarian")
+    const confirm = button('Yes, confirm')
+    await confirm.waitFor({ timeout: 120000 })
+    const first = await p.locator('.total b').innerText()
+    assert.ok(Number(first.replace('₹', '')) <= 300)
+    if (local) assert.equal(first, '₹120.25')
+    await p.setViewportSize({ width: 375, height: 812 })
+    await fit()
+    if (local) {
+      await send('make it two')
+      await p.locator('.total b').filter({ hasText: '₹240.50' }).waitFor()
+      await confirm.waitFor()
+    }
+    await fit()
+    await confirm.click()
+    const badge = p.locator('.tracking strong')
+    await badge.waitFor()
+    console.log(
+      'PASS incognito context, 1280px and 375px, signup, preview, confirm',
+      await badge.innerText(),
+    )
+    for (const stage of ['ACCEPTED', 'PREPARING', 'OUT FOR DELIVERY', 'DELIVERED']) {
+      await badge.filter({ hasText: stage }).waitFor({ timeout: 30000 })
+      console.log('PASS real-time SSE', stage)
+    }
+    await fit()
+    await button('Sign out').click()
+    await button('Create account').waitFor()
+    console.log('PASS sign out')
+  } finally {
+    await browser.close()
+  }
 }
-main().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>pool().end())
+main()
+  .catch((e) => {
+    console.error(e)
+    process.exitCode = 1
+  })
+  .finally(() => pool().end())

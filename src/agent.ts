@@ -1,119 +1,257 @@
-import {Client} from '@modelcontextprotocol/sdk/client/index.js'
-import {StreamableHTTPClientTransport} from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import {outputs,type Tool} from './tools'
-import {pool,requireThat,Problem} from './db'
-import {interpret} from './model'
-import type {Filters} from './catalogue'
-import type {z} from 'zod'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { outputs, type Tool } from './tools'
+import { pool, requireThat, Problem } from './db'
+import { interpret } from './model'
+import type { Filters } from './catalogue'
+import type { z } from 'zod'
 
-type Emit=(event:string,data:unknown)=>void
-type Result<T extends Tool>=z.output<(typeof outputs)[T]>
-type Pending={id:string,extra:boolean,revision:number}
-type Cart=Result<'view_cart'>
-type Action={message:string,dish?:string,operation?:'add'|'remove'|'set',quantity?:number,revision?:number}
-const yes=/^(yes|yes please|yes confirm|confirm|confirm order|place it|yes place it)[.! ]*$/i
-function selected(cart:Cart,text:string){
- const named=cart.items.filter(i=>i.name.toLowerCase().split(/\s+/).some(word=>word.length>2&&text.includes(word)))
- return named.length===1?named[0]:cart.items.length===1?cart.items[0]:undefined
+type Emit = (event: string, data: unknown) => void
+type Result<T extends Tool> = z.output<(typeof outputs)[T]>
+type Pending = { id: string; extra: boolean; revision: number }
+type Cart = Result<'view_cart'>
+type Action = {
+  message: string
+  dish?: string
+  operation?: 'add' | 'remove' | 'set'
+  quantity?: number
+  revision?: number
 }
-export async function chat(owner:string,token:string,action:Action,emit:Emit){
- const base=process.env.APP_ORIGIN
- requireThat(base,'APP_ORIGIN is required')
- const client=new Client({name:'genie',version:'1.0'})
- const send=(message:string)=>emit('reply',message)
- const call=async<T extends Tool>(name:T,args:Record<string,unknown>={}):Promise<Result<T>>=>{
- emit('tool',name)
- const r=await client.callTool({name,arguments:args})
- if(r.isError)throw new Problem(String((r.content as {text:string}[])[0]?.text||'Tool failed'))
- return outputs[name].parse(r.structuredContent) as Result<T>
- }
- async function remember(pending:Pending){
- const result=await pool().query("UPDATE accounts SET context=jsonb_set(context,'{pending}',$2::jsonb) WHERE id=$1 AND revision=$3",[owner,JSON.stringify(pending),pending.revision])
- requireThat(result.rowCount,'Cart changed. Please review.')
- }
- async function preview(){
- const p=await call('preview_order')
- const {confirmation_id,expires_at,requires_extra_confirmation,...cart}=p
- await remember({id:confirmation_id,extra:false,revision:cart.revision})
- emit('cart',cart)
- send(cart.items.map(i=>i.quantity+' × '+i.name).join(', ')+'. Total ₹'+cart.total.toFixed(2)+', about '+cart.eta+' min. Place this simulated order?')
- emit('confirm',true)
- }
- try{
- await client.connect(new StreamableHTTPClientTransport(new URL('/mcp',base),{requestInit:{headers:{Authorization:'Bearer '+token}}}))
- const text=action.message.trim().toLowerCase()
- const cart=await call('view_cart')
- emit('cart',cart)
- if(yes.test(text)&&!action.dish){
- const {rows}=await pool().query("UPDATE accounts SET context=context-'pending' WHERE id=$1 AND revision=$2 RETURNING id",[owner,-1])
- const pending:Pending|undefined=(await pool().query("SELECT context->'pending' AS pending FROM accounts WHERE id=$1",[owner])).rows[0]?.pending
- if(!pending||pending.revision!==cart.revision){if(cart.items.length)return await preview();return send('Which meal would you like?')}
- const placed=await call('place_order',{confirmation_id:pending.id,confirm_high_value:pending.extra})
- if(placed.status==='EXTRA_CONFIRMATION_REQUIRED'){
- await remember({id:placed.confirmation_id!,extra:true,revision:cart.revision})
- send('₹'+cart.total.toFixed(2)+' is above ₹2,000. Confirm this amount a second time?')
- emit('confirm',true);return
- }
- emit('cart',await call('view_cart'));emit('order',placed.order_id);return send('Your simulated order is placed. I’ll track it here.')
- }
- await pool().query("UPDATE accounts SET context=context-'pending' WHERE id=$1",[owner])
- if(/^(no|stop|no thanks|never mind|nevermind)[.! ]*$/.test(text))return send('Nothing placed. Your cart is still here.')
- if(/^(track|where|status|cancel (my |the )?order)/.test(text)){
- const last=(await pool().query('SELECT id FROM orders WHERE owner=$1 ORDER BY placed DESC LIMIT 1',[owner])).rows[0]
- if(!last)return send('You have no orders yet.')
- const r=await call(text.startsWith('cancel')?'cancel_order':'track_order',{order_id:last.id})
- emit('order',r.order_id);return send('Latest order · '+r.status.replaceAll('_',' '))
- }
- const edit=async(args:Record<string,unknown>)=>{
- const next=await call('add_to_cart',{...args,expected_revision:action.revision??cart.revision})
- emit('cart',next)
- if(next.items.length)return await preview()
- send('Your cart is empty.')
- }
- if(action.dish){
- const saved=(await pool().query("SELECT context->'options' choices FROM accounts WHERE id=$1",[owner])).rows[0]?.choices
- const constraints=saved?.ids?.includes(action.dish)?saved.filters:{}
- return await edit({dish_id:action.dish,operation:action.operation,quantity:action.quantity,constraints})
- }
- if(/^(checkout|preview|review|cart|show (my )?cart|place order|order now)/.test(text))return cart.items.length?await preview():send('Which meal should I add?')
- const count=text.match(/(?:make (?:it|that)|change (?:it )?to|set (?:it )?to|quantity)\s+(one|two|three|four|five|\d+)/)?.[1]
- const quantity=count?Number(count)||['zero','one','two','three','four','five'].indexOf(count):undefined
- const item=selected(cart,text)
- if(count||/^(remove|delete|double|make it\b)/.test(text)){
- if(!item)return send(cart.items.length?'Which dish should I change?':'Which dish should I add?')
- if(!count&&!/^(remove|delete|double)/.test(text))return send('What quantity would you like?')
- return await edit({dish_id:item.id,operation:/^(remove|delete)/.test(text)?'remove':'set',quantity:quantity??item.quantity*2})
- }
- if(/^(order|food|something|hi|hello|help|i am hungry|i'm hungry|order food|change it|swap it)[.! ]*$/.test(text))return send('Which dish or cuisine are you in the mood for?')
- const swap=/\b(swap|replace|instead|less spicy|milder)\b/.test(text)
- if(swap&&!item)return send('Which dish should I replace?')
- const {proposal,metrics}=await interpret(text)
- emit('usage',metrics)
- const {mode,quantity:requested,...f}=proposal
- if(swap){delete f.max_price;delete f.max_eta;delete f.min_rating;delete f.city;delete f.cuisine}
- const budget=text.match(/(?:under|below|within|budget(?: of)?|up to|less than|max)\s*(?:rs\.?|₹|inr)?\s*([\d,]+(?:\.\d+)?)/i)
- const eta=text.match(/(\d+)\s*(?:min|minute)/)
- if(budget&&!/^\s*min/.test(text.slice((budget.index??0)+budget[0].length)))f.max_price=Number(budget[1].replaceAll(',',''))-(/^(under|below|less)/.test(budget[0])?0.01:0)
- if(eta)f.max_eta=Number(eta[1])
- if(/\bjain\b/.test(text))f.diet='jain'
- else if(/\beggetarian\b/.test(text))f.diet='eggetarian'
- else if(/\bveg(etarian)?\b/.test(text)&&!/non[- ]?veg/.test(text))f.veg=true
- const avoid=[...text.matchAll(/(?:no |without |allergic to |avoid |free of )([a-z-]+)|([a-z]+)[- ]free/g)].map(m=>m[1]||m[2])
- f.allergens=[...new Set([...(f.allergens??[]),...avoid])]
- if(/less spicy|milder|not spicy|mild/.test(text)){delete f.min_spice;f.max_spice=item?Math.max(0,item.spice-1):1}
- else if(/spicy/.test(text))f.min_spice=3
- if(f.query&&(!text.includes(f.query.toLowerCase())||/something|anything|spicy|food|vegetarian/i.test(f.query)))delete f.query
- if(f.cuisine&&!text.includes(f.cuisine.toLowerCase()))delete f.cuisine
- if(swap){delete f.query;const target=text.match(/(?:for|with) (.+)$/)?.[1];if(target&&!/something|anything|spicy|milder/.test(target))f.query=target}
- const search=await call('search_restaurants',{...f,limit:30})
- const matches=search.restaurants.flatMap(r=>r.dishes).filter(d=>(!cart.items.length||d.restaurant_id===cart.items[0].restaurant_id)&&(!swap||d.id!==item?.id))
- const candidate=matches[0]
- if(!candidate)return send('I found no match within those limits. Which preference would you like to change?')
- if(!swap&&(/^(show|list|find|suggest|recommend|what|which|browse)/.test(text)||mode==='find'&&!/\border\b/.test(text))){
- await pool().query("UPDATE accounts SET context=jsonb_set(context,'{options}',$2::jsonb) WHERE id=$1 AND revision=$3",[owner,JSON.stringify({ids:matches.slice(0,4).map(d=>d.id),filters:f}),cart.revision])
- emit('options',matches.slice(0,4));return send('Which of these would you like?')
- }
- const constraints:Filters=f
- await edit({dish_id:candidate.id,quantity:swap?item?.quantity:requested??1,operation:swap?'swap':'add',replace_id:swap?item?.id:undefined,constraints})
- }finally{await client.close()}
+const yes = /^(yes|yes please|yes confirm|confirm|confirm order|place it|yes place it)[.! ]*$/i
+function selected(cart: Cart, text: string) {
+  const named = cart.items.filter((i) =>
+    i.name
+      .toLowerCase()
+      .split(/\s+/)
+      .some((word) => word.length > 2 && text.includes(word)),
+  )
+  return named.length === 1 ? named[0] : cart.items.length === 1 ? cart.items[0] : undefined
+}
+export async function chat(owner: string, token: string, action: Action, emit: Emit) {
+  const base = process.env.APP_ORIGIN
+  requireThat(base, 'APP_ORIGIN is required')
+  const client = new Client({ name: 'genie', version: '1.0' })
+  const send = (message: string) => emit('reply', message)
+  const call = async <T extends Tool>(
+    name: T,
+    args: Record<string, unknown> = {},
+  ): Promise<Result<T>> => {
+    emit('tool', name)
+    const r = await client.callTool({ name, arguments: args })
+    if (r.isError)
+      throw new Problem(String((r.content as { text: string }[])[0]?.text || 'Tool failed'))
+    return outputs[name].parse(r.structuredContent) as Result<T>
+  }
+  async function remember(pending: Pending) {
+    const result = await pool().query(
+      "UPDATE accounts SET context=jsonb_set(context,'{pending}',$2::jsonb) WHERE id=$1 AND revision=$3",
+      [owner, JSON.stringify(pending), pending.revision],
+    )
+    requireThat(result.rowCount, 'Cart changed. Please review.')
+  }
+  async function preview() {
+    const p = await call('preview_order')
+    const { confirmation_id, expires_at, requires_extra_confirmation, ...cart } = p
+    await remember({ id: confirmation_id, extra: false, revision: cart.revision })
+    emit('cart', cart)
+    send(
+      cart.items.map((i) => i.quantity + ' × ' + i.name).join(', ') +
+        '. Total ₹' +
+        cart.total.toFixed(2) +
+        ', about ' +
+        cart.eta +
+        ' min. Place this simulated order?',
+    )
+    emit('confirm', true)
+  }
+  try {
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL('/mcp', base), {
+        requestInit: { headers: { Authorization: 'Bearer ' + token } },
+      }),
+    )
+    const text = action.message.trim().toLowerCase()
+    const cart = await call('view_cart')
+    emit('cart', cart)
+    if (yes.test(text) && !action.dish) {
+      const { rows } = await pool().query(
+        "UPDATE accounts SET context=context-'pending' WHERE id=$1 AND revision=$2 RETURNING id",
+        [owner, -1],
+      )
+      const pending: Pending | undefined = (
+        await pool().query("SELECT context->'pending' AS pending FROM accounts WHERE id=$1", [
+          owner,
+        ])
+      ).rows[0]?.pending
+      if (!pending || pending.revision !== cart.revision) {
+        if (cart.items.length) return await preview()
+        return send('Which meal would you like?')
+      }
+      const placed = await call('place_order', {
+        confirmation_id: pending.id,
+        confirm_high_value: pending.extra,
+      })
+      if (placed.status === 'EXTRA_CONFIRMATION_REQUIRED') {
+        await remember({ id: placed.confirmation_id!, extra: true, revision: cart.revision })
+        send('₹' + cart.total.toFixed(2) + ' is above ₹2,000. Confirm this amount a second time?')
+        emit('confirm', true)
+        return
+      }
+      emit('cart', await call('view_cart'))
+      emit('order', placed.order_id)
+      return send('Your simulated order is placed. I’ll track it here.')
+    }
+    await pool().query("UPDATE accounts SET context=context-'pending' WHERE id=$1", [owner])
+    if (/^(no|stop|no thanks|never mind|nevermind)[.! ]*$/.test(text))
+      return send('Nothing placed. Your cart is still here.')
+    if (/^(track|where|status|cancel (my |the )?order)/.test(text)) {
+      const last = (
+        await pool().query('SELECT id FROM orders WHERE owner=$1 ORDER BY placed DESC LIMIT 1', [
+          owner,
+        ])
+      ).rows[0]
+      if (!last) return send('You have no orders yet.')
+      const r = await call(text.startsWith('cancel') ? 'cancel_order' : 'track_order', {
+        order_id: last.id,
+      })
+      emit('order', r.order_id)
+      return send('Latest order · ' + r.status.replaceAll('_', ' '))
+    }
+    const edit = async (args: Record<string, unknown>) => {
+      const next = await call('add_to_cart', {
+        ...args,
+        expected_revision: action.revision ?? cart.revision,
+      })
+      emit('cart', next)
+      if (next.items.length) return await preview()
+      send('Your cart is empty.')
+    }
+    if (action.dish) {
+      const saved = (
+        await pool().query("SELECT context->'options' choices FROM accounts WHERE id=$1", [owner])
+      ).rows[0]?.choices
+      const constraints = saved?.ids?.includes(action.dish) ? saved.filters : {}
+      return await edit({
+        dish_id: action.dish,
+        operation: action.operation,
+        quantity: action.quantity,
+        constraints,
+      })
+    }
+    if (/^(checkout|preview|review|cart|show (my )?cart|place order|order now)/.test(text))
+      return cart.items.length ? await preview() : send('Which meal should I add?')
+    const count = text.match(
+      /(?:make (?:it|that)|change (?:it )?to|set (?:it )?to|quantity)\s+(one|two|three|four|five|\d+)/,
+    )?.[1]
+    const quantity = count
+      ? Number(count) || ['zero', 'one', 'two', 'three', 'four', 'five'].indexOf(count)
+      : undefined
+    const item = selected(cart, text)
+    if (/^(change|adjust|edit)( my| the)? (cart|order|quantity|it)$/.test(text))
+      return send('Which dish should I change?')
+    if (count || /^(remove|delete|double|make it\b)/.test(text)) {
+      if (!item)
+        return send(cart.items.length ? 'Which dish should I change?' : 'Which dish should I add?')
+      if (!count && !/^(remove|delete|double)/.test(text))
+        return send('What quantity would you like?')
+      return await edit({
+        dish_id: item.id,
+        operation: /^(remove|delete)/.test(text) ? 'remove' : 'set',
+        quantity: quantity ?? item.quantity * 2,
+      })
+    }
+    if (
+      /^(order|food|something|hi|hello|help|i am hungry|i'm hungry|order food|change it|swap it)[.! ]*$/.test(
+        text,
+      )
+    )
+      return send('Which dish or cuisine are you in the mood for?')
+    const swap = /\b(swap|replace|instead|less spicy|milder)\b/.test(text)
+    if (/\b(cheaper|faster|change|swap|replace)\b/.test(text) && cart.items.length > 1 && !item)
+      return send('Which dish should I change?')
+    if (swap && !item) return send('Which dish should I replace?')
+    // Relative spice changes already specify both the reference dish and comparison.
+    const deterministic =
+      swap &&
+      /^(swap|replace) (the )?[a-z ]{1,40} (for|with) something (less spicy|milder)[.! ]*$/.test(
+        text,
+      )
+    const parsed = deterministic ? null : await interpret(text)
+    if (parsed) emit('usage', parsed.metrics)
+    if (parsed && !parsed.metrics.toolCall)
+      return send('Which dish or cuisine should I search for?')
+    const proposal = parsed?.proposal ?? {}
+    const { mode, quantity: requested, ...f } = proposal
+
+    const budget = text.match(
+      /(?:under|below|within|budget(?: of)?|up to|less than|max)\s*(?:rs\.?|₹|inr)?\s*([\d,]+(?:\.\d+)?)/i,
+    )
+    const eta = text.match(/(\d+)\s*(?:min|minute)/)
+    if (budget && !/^\s*min/.test(text.slice((budget.index ?? 0) + budget[0].length)))
+      f.max_price =
+        Number(budget[1].replaceAll(',', '')) - (/^(under|below|less)/.test(budget[0]) ? 0.01 : 0)
+    if (eta) f.max_eta = Number(eta[1])
+    if (/\bjain\b/.test(text)) f.diet = 'jain'
+    else if (/\beggetarian\b/.test(text)) f.diet = 'eggetarian'
+    else if (/\bveg(etarian)?\b/.test(text) && !/non[- ]?veg/.test(text)) f.veg = true
+    const avoid = [
+      ...text.matchAll(/(?:no |without |allergic to |avoid |free of )([a-z-]+)|([a-z]+)[- ]free/g),
+    ].map((m) => m[1] || m[2])
+    f.allergens = [...new Set([...(f.allergens ?? []), ...avoid])]
+    if (/less spicy|milder|not spicy|mild/.test(text)) {
+      delete f.min_spice
+      f.max_spice = item ? Math.max(0, item.spice - 1) : 1
+    } else if (/spicy/.test(text)) f.min_spice = 3
+    if (
+      f.query &&
+      (!text.includes(f.query.toLowerCase()) ||
+        /something|anything|spicy|food|vegetarian/i.test(f.query))
+    )
+      delete f.query
+    if (f.cuisine && !text.includes(f.cuisine.toLowerCase())) delete f.cuisine
+    if (swap) {
+      delete f.query
+      const target = text.match(/(?:for|with) (.+)$/)?.[1]
+      if (target && !/something|anything|spicy|milder/.test(target)) f.query = target
+    }
+    const search = await call('search_restaurants', { ...f, limit: 30 })
+    const matches = search.restaurants
+      .flatMap((r) => r.dishes)
+      .filter(
+        (d) =>
+          (!cart.items.length || d.restaurant_id === cart.items[0].restaurant_id) &&
+          (!swap || d.id !== item?.id),
+      )
+    const candidate = matches.find((d) => !swap || d.id !== item?.id)
+    if (!candidate)
+      return send(
+        'I found no match within those limits. Which preference would you like to change?',
+      )
+    if (
+      !swap &&
+      (/^(show|list|find|suggest|recommend|what|which|browse)/.test(text) ||
+        (mode === 'find' && !/\border\b/.test(text)))
+    ) {
+      await pool().query(
+        "UPDATE accounts SET context=jsonb_set(context,'{options}',$2::jsonb) WHERE id=$1 AND revision=$3",
+        [
+          owner,
+          JSON.stringify({ ids: matches.slice(0, 4).map((d) => d.id), filters: f }),
+          cart.revision,
+        ],
+      )
+      emit('options', matches.slice(0, 4))
+      return send('Which of these would you like?')
+    }
+    const constraints: Filters = f
+    await edit({
+      dish_id: candidate.id,
+      quantity: swap ? item?.quantity : (requested ?? 1),
+      operation: swap ? 'swap' : 'add',
+      replace_id: swap ? item?.id : undefined,
+      constraints,
+    })
+  } finally {
+    await client.close()
+  }
 }
