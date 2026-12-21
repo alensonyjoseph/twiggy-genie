@@ -54,14 +54,9 @@ export async function chat(owner: string, token: string, action: Action, emit: E
     const { confirmation_id, expires_at, requires_extra_confirmation, ...cart } = p
     await remember({ id: confirmation_id, extra: false, revision: cart.revision })
     emit('cart', cart)
-    send(
-      cart.items.map((i) => i.quantity + ' × ' + i.name).join(', ') +
-        '. Total ₹' +
-        cart.total.toFixed(2) +
-        ', about ' +
-        cart.eta +
-        ' min. Place this simulated order?',
-    )
+    send(cart.items.map((i) => i.quantity + ' × ' + i.name).join(', ') + '. ')
+    send('Total ₹' + cart.total.toFixed(2) + ', about ' + cart.eta + ' min. ')
+    send('Place this simulated order?')
     emit('confirm', true)
   }
   try {
@@ -74,16 +69,16 @@ export async function chat(owner: string, token: string, action: Action, emit: E
     const cart = await call('view_cart')
     emit('cart', cart)
     if (yes.test(text) && !action.dish) {
-      const { rows } = await pool().query(
-        "UPDATE accounts SET context=context-'pending' WHERE id=$1 AND revision=$2 RETURNING id",
-        [owner, -1],
-      )
       const pending: Pending | undefined = (
         await pool().query("SELECT context->'pending' AS pending FROM accounts WHERE id=$1", [
           owner,
         ])
       ).rows[0]?.pending
-      if (!pending || pending.revision !== cart.revision) {
+      if (
+        !pending ||
+        pending.revision !== cart.revision ||
+        (action.revision !== undefined && action.revision !== cart.revision)
+      ) {
         if (cart.items.length) return await preview()
         return send('Which meal would you like?')
       }

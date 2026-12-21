@@ -271,7 +271,7 @@ export default function Page() {
       const r = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message, ...extra }),
+        body: JSON.stringify({ message, revision: cart?.revision, ...extra }),
       })
       if (!r.ok || !r.body) throw Error((await r.json()).error)
       const reader = r.body.pipeThrough(new TextDecoderStream()).getReader()
