@@ -121,6 +121,39 @@ export async function chat(owner: string, token: string, action: Action, emit: E
       if (next.items.length) return await preview()
       send('Your cart is empty.')
     }
+    if (/\b(my usual|order again|same as last time|reorder)\b/.test(text)) {
+      const recent = (
+        await pool().query(
+          'SELECT snapshot FROM orders WHERE owner=$1 AND NOT cancelled ORDER BY placed DESC LIMIT 1',
+          [owner],
+        )
+      ).rows[0]?.snapshot as Cart | undefined
+      if (!recent) return send('No previous order yet. What would you like to try?')
+      const previous = recent.items[0]
+      if (recent.items.length > 1)
+        return send(
+          'Your last order had several items. Which one would you like again: ' +
+            recent.items.map((i) => i.name).join(', ') +
+            '?',
+        )
+      return await edit({ dish_id: previous.id, quantity: previous.quantity })
+    }
+    const choice = text.match(
+      /^(?:(?:choose|add|take|select|pick) )?(?:the )?(first|second|third|fourth|[1-4])(?: one| option| alternative)?[.!]?$/,
+    )
+    if (choice && !action.dish) {
+      const saved = (
+        await pool().query("SELECT context->'options' choices FROM accounts WHERE id=$1", [owner])
+      ).rows[0]?.choices
+      const index =
+        Number(choice[1]) || ['', 'first', 'second', 'third', 'fourth'].indexOf(choice[1])
+      if (!saved?.ids?.[index - 1]) return send('Which meal should I look up?')
+      return await edit({
+        dish_id: saved.ids[index - 1],
+        quantity: saved.quantity ?? 1,
+        constraints: saved.filters,
+      })
+    }
     if (action.dish) {
       const saved = (
         await pool().query("SELECT context->'options' choices FROM accounts WHERE id=$1", [owner])
@@ -266,6 +299,17 @@ export async function chat(owner: string, token: string, action: Action, emit: E
       .rows[0].profile
     const remaining =
       Math.min(profile.budget, f.max_price ?? Infinity) - cart.total + (swap ? item!.subtotal : 0)
+    if (/\b(dinner|lunch|meal|breakfast)\b/.test(text) && !named && !from) {
+      const light = /\blight\b/.test(text)
+      const rank = (d: (typeof matches)[number]) =>
+        (d.cuisine.includes('Desserts') ? -20 : 0) +
+        (d.cuisine.includes('Street Food') ? -3 : 0) +
+        (light && /salad|sprouts|idli|upma|khichdi/i.test(d.name) ? 4 : 0) +
+        (light && /large|combo/i.test(d.name) ? -3 : 0) +
+        (d.dish_rating ?? d.rating) -
+        d.eta / 100
+      matches.sort((a, b) => rank(b) - rank(a))
+    }
     const candidate = matches.find(
       (d) => Math.round(d.price * 100) * number <= Math.round(remaining * 100),
     )
@@ -287,12 +331,37 @@ export async function chat(owner: string, token: string, action: Action, emit: E
             (!cart.items.length || d.restaurant_id === cart.items[0].restaurant_id),
         )
       const score = (d: (typeof choices)[number]) =>
-        words.filter((w) => d.name.toLowerCase().includes(w)).length
+        words.filter((w) => d.name.toLowerCase().includes(w)).length * 10 +
+        (d.cuisine.includes('Desserts') && !/dessert/i.test(cuisine ?? '') ? -5 : 0) +
+        (d.dish_rating ?? d.rating)
       choices.sort((a, b) => score(b) - score(a))
       const alternatives = choices.slice(0, 3)
       const why =
-        'I can’t order that selection within your location, diet, allergy and budget limits. '
-      if (!alternatives.length) return send(why + 'Would you like to change the budget or meal?')
+        'I can’t order ' +
+        (query || cuisine || 'that selection') +
+        ' within your ' +
+        profile.city +
+        ' preferences. '
+      if (!alternatives.length) {
+        const expanded = await call('search_restaurants', {
+          ...safe,
+          max_price: profile.budget,
+          limit: 120,
+        })
+        const prices = expanded.restaurants.flatMap((r) => r.dishes.map((d) => d.price * number))
+        const floor = prices.length ? Math.min(...prices) : undefined
+        if (floor && floor > remaining)
+          return send(
+            'No match in ' +
+              profile.city +
+              ' within the budget. The lowest eligible total for ' +
+              number +
+              ' is ₹' +
+              floor.toFixed(2) +
+              '. Would you like to change the budget or quantity?',
+          )
+        return send(why + 'Would you like to change the budget or meal?')
+      }
       await pool().query(
         "UPDATE accounts SET context=jsonb_set(context,'{options}',$2::jsonb) WHERE id=$1 AND revision=$3",
         [
@@ -302,7 +371,16 @@ export async function chat(owner: string, token: string, action: Action, emit: E
         ],
       )
       emit('options', alternatives)
-      return send(why + 'These are alternatives for ' + number + '. Which would you prefer?')
+      return send(
+        why +
+          'Alternatives for ' +
+          number +
+          ': ' +
+          alternatives
+            .map((d, i) => i + 1 + '. ' + d.name + ' ₹' + (number * d.price).toFixed(2))
+            .join(' · ') +
+          '. Which would you prefer?',
+      )
     }
     if (
       !swap &&

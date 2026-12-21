@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { testProfile, setup } from './fixtures'
 import { pool } from '../src/db'
-process.loadEnvFile('.env.local')
+process.loadEnvFile('private/test.env')
 const base = process.env.APP_ORIGIN
 async function main() {
-  assert.match(base!, /^http:\/\/127\.0\.0\.1:318[89]$/)
+  assert.match(base!, /^http:\/\/127\.0\.0\.1:3188$/)
   await setup()
   const { token } = await (
     await fetch(base + '/api/eval/token', {

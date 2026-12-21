@@ -82,6 +82,8 @@ function Account({
     try {
       await request(profile ? 'profile' : signup ? 'signup' : 'login', {
         ...values,
+        lat: values.lat ? Number(values.lat) : undefined,
+        lng: values.lng ? Number(values.lng) : undefined,
         budget: Number(values.budget),
         allergens: String(values.allergens ?? '')
           .split(',')
@@ -165,6 +167,34 @@ function Account({
                 placeholder="Building, street and area"
               />
             </label>
+            <details>
+              <summary>Delivery coordinates (optional)</summary>
+              <div className="pair">
+                <label>
+                  Latitude
+                  <input
+                    name="lat"
+                    type="number"
+                    step="any"
+                    min="-90"
+                    max="90"
+                    defaultValue={profile?.lat}
+                  />
+                </label>
+                <label>
+                  Longitude
+                  <input
+                    name="lng"
+                    type="number"
+                    step="any"
+                    min="-180"
+                    max="180"
+                    defaultValue={profile?.lng}
+                  />
+                </label>
+              </div>
+              <small>Without coordinates, ETA uses the centre of the city’s restaurants.</small>
+            </details>
             <div className="pair">
               <label>
                 Allergens
@@ -354,6 +384,7 @@ export default function Page() {
                   'Order something spicy under ₹300 in 30 minutes',
                   'Show me mild dishes',
                   'Find a quick lunch',
+                  ...(order ? ['My usual'] : []),
                 ].map((s) => (
                   <button className="idea" key={s} onClick={() => send(s)}>
                     {s}
@@ -443,6 +474,9 @@ export default function Page() {
             <h2>Your cart</h2>
           </div>
           <p className="delivery">{me.address}</p>
+          <small>
+            {me.lat === undefined ? 'ETA from city centre' : 'ETA to saved coordinates'}
+          </small>
           <div className="chips">
             {[
               diets[me.diet],

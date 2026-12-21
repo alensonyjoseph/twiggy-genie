@@ -5,7 +5,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { pool } from '../src/db'
 import { inputs, outputs, type Tool } from '../src/tools'
 import { setup, testProfile } from './fixtures'
-process.loadEnvFile('.env.local')
+process.loadEnvFile('private/test.env')
 const base = process.env.APP_ORIGIN!
 const post = (path: string, v: unknown, cookie = '') =>
   fetch(base + '/api/' + path, {
@@ -40,7 +40,7 @@ async function client(overrides = {}) {
   }
 }
 async function main() {
-  assert.match(base, /^http:\/\/127\.0\.0\.1:318[89]$/)
+  assert.match(base, /^http:\/\/127\.0\.0\.1:3188$/)
   await setup()
   const auth = { ...testProfile, email: randomUUID() + '@example.test', password: randomUUID() }
   const sign = await post('signup', auth)

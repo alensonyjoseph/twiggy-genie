@@ -5,7 +5,7 @@ import { evaluation } from '../src/accounts'
 import { compatible } from '../src/catalogue'
 import { pool } from '../src/db'
 import { outputs } from '../src/tools'
-if (existsSync('.env.local')) process.loadEnvFile('.env.local')
+process.loadEnvFile('private/test.env')
 const origin = process.env.EVAL_TARGET || process.env.APP_ORIGIN
 const expectation = z
   .object({
@@ -186,7 +186,7 @@ async function main() {
   if (!origin) throw Error('Missing APP_ORIGIN')
   let cases: Case[]
   if (independent) {
-    if (!/^http:\/\/127\.0\.0\.1:318[89]$/.test(origin))
+    if (!/^http:\/\/127\.0\.0\.1:3188$/.test(origin))
       throw Error('Independent tests require a loopback test server')
     const { setup, testProfile } = await import('../tests/fixtures')
     await setup()

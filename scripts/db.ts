@@ -21,17 +21,17 @@ async function main() {
     const exe = (n: string) =>
       resolve('node_modules/@embedded-postgres', bin.replace('initdb.exe', n + '.exe'))
     const data = resolve('private/pg')
-    if (!existsSync('.env.local')) {
+    if (!existsSync('private/test.env')) {
       const password = randomBytes(28).toString('hex')
       writeFileSync(
-        '.env.local',
+        'private/test.env',
         'DATABASE_URL=postgresql://postgres:' +
           password +
           '@127.0.0.1:55188/twiggy_test\nAPP_ORIGIN=http://127.0.0.1:3188\nMODEL_URL=http://127.0.0.1:11434/v1\nMODEL_NAME=llama3.1:8b-instruct-q4_K_S\n',
         { flag: 'wx' },
       )
     }
-    process.loadEnvFile('.env.local')
+    process.loadEnvFile('private/test.env')
     const url = new URL(process.env.DATABASE_URL!)
     if (url.hostname !== '127.0.0.1' || url.port !== '55188' || url.pathname !== '/twiggy_test')
       throw Error('Refusing local setup with a different target')
@@ -69,7 +69,25 @@ async function main() {
     await admin.connect()
     if (!(await admin.query("select 1 from pg_database where datname='twiggy_test'")).rowCount)
       await admin.query('CREATE DATABASE twiggy_test')
+    if (!(await admin.query("select 1 from pg_database where datname='twiggy_official'")).rowCount)
+      await admin.query('CREATE DATABASE twiggy_official')
     await admin.end()
+    if (!existsSync('.env.local'))
+      writeFileSync(
+        '.env.local',
+        readFileSync('private/test.env', 'utf8')
+          .replace('/twiggy_test', '/twiggy_official')
+          .replace(':3188', ':3189'),
+        { flag: 'wx' },
+      )
+    const test = new pg.Client({ connectionString: process.env.DATABASE_URL })
+    await test.connect()
+    try {
+      await test.query(readFileSync('schema.sql', 'utf8'))
+    } finally {
+      await test.end()
+    }
+    process.env.DATABASE_URL = process.env.DATABASE_URL!.replace('/twiggy_test', '/twiggy_official')
   } else if (existsSync('.env.local')) process.loadEnvFile('.env.local')
   if (!process.env.DATABASE_URL) throw Error('Missing DATABASE_URL')
   const db = new pg.Client({ connectionString: process.env.DATABASE_URL })

@@ -3,15 +3,19 @@
   "private": true,
   "version": "0.1.0",
   "scripts": {
-    "dev": "next dev --webpack",
+    "dev": "next dev --webpack -H 127.0.0.1 -p 3189",
     "build": "next build --webpack",
     "start": "next start",
     "db": "tsx scripts/db.ts",
-    "seed": "tsx scripts/seed.ts",
+    "seed": "tsx scripts/official.ts",
     "journey": "tsx tests/journey.ts",
     "browser": "tsx tests/browser.ts",
-    "eval": "tsx scripts/eval.ts",
-    "audit:history": "tsx scripts/history.ts"
+    "eval": "tsx scripts/score.ts",
+    "audit:history": "tsx scripts/history.ts",
+    "regression": "tsx tests/journey.ts && tsx tests/agent.ts && tsx scripts/eval.ts --independent",
+    "start:test": "node --env-file=private/test.env node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3188",
+    "start:local": "next start -H 127.0.0.1 -p 3189",
+    "remote": "tsx tests/remote.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3",

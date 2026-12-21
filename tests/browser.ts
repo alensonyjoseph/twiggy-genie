@@ -3,13 +3,13 @@ import { randomUUID } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { setup, testProfile } from './fixtures'
 import { pool } from '../src/db'
-process.loadEnvFile('.env.local')
+if (process.env.REGRESSION === '1') process.loadEnvFile('private/test.env')
+else if (!process.env.BROWSER_TARGET) process.loadEnvFile('.env.local')
 async function main() {
   const base = process.env.BROWSER_TARGET ?? process.env.APP_ORIGIN!
-  const local = /^http:\/\/127\.0\.0\.1:318[89]$/.test(base)
+  const local = process.env.REGRESSION === '1'
   if (local) await setup()
-  if (!local && !process.env.BROWSER_CITY)
-    throw Error('Specify an official BROWSER_CITY for deployment checks')
+
   const browser = await chromium.launch({
     channel: process.env.CHROME_CHANNEL || 'chrome',
     headless: true,
@@ -24,7 +24,9 @@ async function main() {
     await p.goto(base)
     await p.getByLabel('Email').fill(randomUUID() + '@example.test')
     await p.getByLabel('Password').fill(randomUUID())
-    await p.getByLabel('City').selectOption(local ? testProfile.city : process.env.BROWSER_CITY!)
+    await p
+      .getByLabel('City')
+      .selectOption(local ? testProfile.city : process.env.BROWSER_CITY || 'Bengaluru')
     await p.getByLabel('Delivery address').fill(testProfile.address)
     await p.getByLabel('Allergens').fill('peanut')
     await p.getByLabel('Budget').fill('300')
@@ -36,7 +38,11 @@ async function main() {
       await input.press('Enter')
     }
     await fit()
-    await send("Order something spicy under ₹300 in 30 minutes, no peanuts, I'm vegetarian")
+    await send(
+      local
+        ? "Order something spicy under ₹300 in 30 minutes, no peanuts, I'm vegetarian"
+        : "Order spicy Pani Puri under ₹300 in 30 minutes, no peanuts, I'm vegetarian",
+    )
     const confirm = button('Yes, confirm')
     await confirm.waitFor({ timeout: 120000 })
     const first = await p.locator('.total b').innerText()
@@ -44,12 +50,16 @@ async function main() {
     if (local) assert.equal(first, '₹120.25')
     await p.setViewportSize({ width: 375, height: 812 })
     await fit()
-    if (local) {
+    {
       await send('make it two')
-      await p.locator('.total b').filter({ hasText: '₹240.50' }).waitFor()
+      await p
+        .locator('.total b')
+        .filter({ hasText: local ? '₹240.50' : '₹184.00' })
+        .waitFor()
       await confirm.waitFor()
     }
     await fit()
+    console.log('First and revised total', first, await p.locator('.total b').innerText())
     await confirm.click()
     const badge = p.locator('.tracking strong')
     await badge.waitFor()

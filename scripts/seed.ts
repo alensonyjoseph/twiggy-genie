@@ -1,7 +1,6 @@
-import { readFileSync, existsSync } from 'node:fs'
 import { z } from 'zod'
 import { restaurant, dish } from '../src/catalogue'
-import { pool, tx, requireThat } from '../src/db'
+import { tx, requireThat } from '../src/db'
 
 export async function load(input: unknown, testing = false) {
   const data = z.object({ restaurants: z.array(restaurant), dishes: z.array(dish) }).parse(input)
@@ -37,14 +36,4 @@ export async function load(input: unknown, testing = false) {
         [d.id, d.restaurant_id, d],
       )
   })
-}
-if (process.argv[1]?.endsWith('seed.ts')) {
-  if (existsSync('.env.local')) process.loadEnvFile('.env.local')
-  load(JSON.parse(readFileSync('private/catalogue.json', 'utf8')))
-    .then(() => console.log('Loaded 120 restaurants and 3000 dishes'))
-    .catch((e) => {
-      console.error(e.message)
-      process.exitCode = 1
-    })
-    .finally(() => pool().end())
 }
