@@ -1,0 +1,16 @@
+{
+  "name": "twiggy-genie",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "next dev --webpack",
+    "build": "next build --webpack",
+    "start": "next start",
+    "db": "tsx scripts/db.ts",
+    "seed": "tsx scripts/seed.ts",
+    "journey": "tsx tests/journey.ts",
+    "browser": "tsx tests/browser.ts",
+    "eval": "tsx scripts/eval.ts",
+    "audit:history": "tsx scripts/history.ts"
+  }
+}

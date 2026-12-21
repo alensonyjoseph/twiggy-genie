@@ -1,0 +1,14 @@
+node_modules/
+.next/
+.cache/
+private/
+.env*
+!.env.example
+*.log
+*.tsbuildinfo
+.vercel/
+coverage/
+test-results/
+*.zip
+*.csv
+*.jsonl
