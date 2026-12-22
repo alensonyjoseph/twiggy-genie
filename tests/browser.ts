@@ -48,17 +48,9 @@ async function main() {
     await button('Dictate request').click()
     await p.getByText(/Voice unavailable/).waitFor()
     console.log('PASS contextual prompt and voice unavailable text fallback')
-    await p.evaluate(() => {
-      class MockMic {
-        onresult!: (e: unknown) => void
-        onend!: () => void
-        start() {
-          this.onresult({ results: [[{ transcript: 'Review my meal' }]] })
-          this.onend()
-        }
-      }
-      Object.defineProperty(window, 'SpeechRecognition', { value: MockMic, configurable: true })
-    })
+    await p.evaluate(`Object.defineProperty(window,'SpeechRecognition',{configurable:true,value:class {
+ start(){this.onresult({results:[[{transcript:'Review my meal'}]]});this.onend()}
+}});true`)
     await button('Dictate request').click()
     assert.equal(await input.inputValue(), 'Review my meal')
     assert.equal(await p.locator('article').count(), 0)

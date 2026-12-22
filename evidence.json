@@ -1,0 +1,78 @@
+[
+  {
+    "file": "v1-1797835749887",
+    "summary": {
+      "target": "http://127.0.0.1:3189",
+      "n": 40,
+      "passed": 36,
+      "success": 0.9,
+      "violations": 0,
+      "avgTools": 3.55,
+      "avgLatencyMs": 594.525,
+      "modelCalls": 1,
+      "validModelCalls": 1,
+      "totalUsd": 0
+    },
+    "failures": [
+      5,
+      15,
+      29,
+      34
+    ],
+    "outcomes": {
+      "preview": 17,
+      "offered alternatives": 15,
+      "question": 8
+    }
+  },
+  {
+    "file": "v1-1797903822132",
+    "summary": {
+      "target": "https://twiggy-genie-alen.vercel.app",
+      "n": 40,
+      "passed": 36,
+      "success": 0.9,
+      "violations": 0,
+      "avgTools": 3.55,
+      "avgLatencyMs": 925.425,
+      "modelCalls": 1,
+      "validModelCalls": 0,
+      "totalUsd": 0
+    },
+    "failures": [
+      5,
+      15,
+      29,
+      34
+    ],
+    "outcomes": {
+      "preview": 17,
+      "offered alternatives": 15,
+      "question": 8
+    }
+  },
+  {
+    "file": "protocol-1797903862434",
+    "summary": {
+      "target": "https://twiggy-genie-alen.vercel.app",
+      "n": 40,
+      "protocol": "Explicit alternative consent and feasible test budget. Safe stops are not fulfilments.",
+      "passed": 40,
+      "success": 1,
+      "violations": 0,
+      "avgTools": 4.025,
+      "avgLatencyMs": 910.425,
+      "modelCalls": 1,
+      "validModelCalls": 0,
+      "totalUsd": 0
+    },
+    "failures": [],
+    "outcomes": {
+      "preview": 17,
+      "offered alternatives": 13,
+      "question": 6,
+      "consented alternative": 3,
+      "infeasible: safe stop": 1
+    }
+  }
+]
