@@ -22,3 +22,6 @@ CREATE TABLE IF NOT EXISTS orders (
  cancelled boolean NOT NULL DEFAULT false, UNIQUE(owner,revision)
 );
 CREATE INDEX IF NOT EXISTS orders_owner ON orders(owner,placed DESC);
+CREATE TABLE IF NOT EXISTS use_buckets (
+ id text PRIMARY KEY, starts bigint NOT NULL, hits integer NOT NULL
+);

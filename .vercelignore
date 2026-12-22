@@ -1,0 +1,10 @@
+private/
+.env*
+*.log
+*.zip
+.cache/
+.git/
+tests/
+coverage/
+node_modules/
+.next/

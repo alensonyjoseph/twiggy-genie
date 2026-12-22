@@ -110,7 +110,7 @@ function Account({
           </h1>
           <p>Tell Genie what you like, what to avoid and how much you want to spend.</p>
         </div>
-        <small>Simulation only · No payments or real deliveries</small>
+        <small>Simulation only · Use test details, never a real address.</small>
       </section>
       <form className="account" onSubmit={save}>
         <h2>
@@ -216,9 +216,7 @@ function Account({
               </label>
             </div>
             {profile && <small>Saving your profile clears the current cart.</small>}
-            {!cities.length && (
-              <small>Waiting for the catalogue. Run the authorised seed before signing up.</small>
-            )}
+            {!cities.length && <small>Loading delivery cities…</small>}
           </>
         )}
         {error && <p role="alert">{error}</p>}
@@ -465,7 +463,7 @@ export default function Page() {
             </button>
           </form>
           <small className="note">
-            Simulation only · Check ingredient labels before confirming.
+            Simulated orders · Food requests may be processed by ScaleDown. Use test details only.
           </small>
         </section>
         <aside>

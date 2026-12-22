@@ -235,7 +235,7 @@ export async function chat(owner: string, token: string, action: Action, emit: E
       swap ||
       /\bjain\b|\b(?:vegetarian|veg)\b.*\b(?:lunch|dinner|breakfast)\b/.test(text),
     )
-    const parsed = explicit ? null : await interpret(text)
+    const parsed = explicit ? null : await interpret(text, owner)
     if (parsed) emit('usage', parsed.metrics)
     if (parsed && !parsed.metrics.toolCall)
       return send('Which dish or cuisine should I search for?')

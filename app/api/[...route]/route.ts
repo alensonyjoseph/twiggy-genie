@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { countUsage } from '../../../src/limits'
 import { session } from '../../../src/accounts'
 import { execute, updateProfile } from '../../../src/commerce'
 import { pool, digest, Problem } from '../../../src/db'
@@ -11,6 +12,14 @@ export async function POST(req: NextRequest, ctx: Context) {
     origin(req)
     const path = (await ctx.params).route.join('/')
     const data = await body(req)
+    if (['signup', 'login', 'eval/token'].includes(path)) {
+      const ip =
+        req.headers.get('x-vercel-forwarded-for') ||
+        req.headers.get('x-forwarded-for') ||
+        'loopback'
+      await countUsage(path, ip, 60, path === 'eval/token' ? 120 : 24)
+      await countUsage('account-day', 'all', 86400, 2000)
+    }
     if (path === 'eval/token') return NextResponse.json({ token: await session('eval', data) })
     if (path === 'signup' || path === 'login' || path === 'logout') {
       const value = path === 'logout' ? '' : await session(path, data)

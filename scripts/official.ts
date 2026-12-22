@@ -103,10 +103,3 @@ export async function seed() {
     intents.length,
   )
 }
-if (process.argv[1].endsWith('official.ts'))
-  seed()
-    .catch((e) => {
-      console.error(e.message)
-      process.exitCode = 1
-    })
-    .finally(() => pool().end())

@@ -1,28 +1,52 @@
 import { z } from 'zod'
 import { filters } from './catalogue'
+import { getVercelOidcToken } from '@vercel/oidc'
+import { countUsage } from './limits'
 import { Problem, requireThat } from './db'
 const suggestion = filters.extend({
   quantity: z.number().int().min(1).max(99).optional(),
   mode: z.enum(['find', 'order', 'swap']).optional(),
 })
-export async function interpret(text: string) {
+export async function interpret(text: string, owner: string) {
   const endpoint = process.env.MODEL_URL
   const model = process.env.MODEL_NAME
   requireThat(endpoint && model, 'Configure a tool-calling model')
   const local = ['127.0.0.1', 'localhost'].includes(new URL(endpoint).hostname)
+  const free = endpoint === 'https://ai-gateway.vercel.sh/v1' && model === 'scaledown/toolcall'
+  requireThat(
+    (local && !process.env.VERCEL) || free,
+    'Only a local or verified free model is allowed',
+    503,
+  )
+  let key = process.env.MODEL_API_KEY
+  if (free) {
+    await countUsage('model-user', owner, 60, 6)
+    await countUsage('model-day', 'all', 86400, 250)
+    const catalogue = await fetch(endpoint + '/models', {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(8000),
+    })
+    requireThat(catalogue.ok, 'Model price check unavailable', 503)
+    const entry = (await catalogue.json()).data?.find((i: { id: string }) => i.id === model)
+    requireThat(
+      entry &&
+        ['input', 'output'].every((field) => ['0', 0].includes(entry.pricing?.[field])) &&
+        !entry.pricing.varies_by_provider,
+      'Free model unavailable',
+      503,
+    )
+    key = await getVercelOidcToken()
+  }
   const response = await fetch(endpoint + '/chat/completions', {
     method: 'POST',
     signal: AbortSignal.timeout(90000),
     headers: {
       'Content-Type': 'application/json',
-      ...(process.env.MODEL_API_KEY
-        ? { Authorization: 'Bearer ' + process.env.MODEL_API_KEY }
-        : {}),
+      ...(key ? { Authorization: 'Bearer ' + key } : {}),
     },
     body: JSON.stringify({
       model,
-      temperature: 0,
-      max_tokens: 220,
+      ...(free ? {} : { temperature: 0, max_tokens: 220 }),
       messages: [
         {
           role: 'system',
@@ -43,18 +67,22 @@ export async function interpret(text: string) {
       ],
     }),
   })
-  if (!response.ok) throw new Problem('Model unavailable. Try again or use the menu.', 503)
+  if (!response.ok) {
+    console.error('Model HTTP status', response.status)
+    throw new Problem('Model unavailable. Try again or use the menu.', 503)
+  }
   const data = await response.json()
   const usage = data.usage
   const call = data.choices?.[0]?.message?.tool_calls?.[0]?.function
   const rates = process.env.INPUT_RATE && process.env.OUTPUT_RATE
-  const cost = local
-    ? 0
-    : rates && usage
-      ? (usage.prompt_tokens * Number(process.env.INPUT_RATE) +
-          usage.completion_tokens * Number(process.env.OUTPUT_RATE)) /
-        1e6
-      : null
+  const cost =
+    local || free
+      ? 0
+      : rates && usage
+        ? (usage.prompt_tokens * Number(process.env.INPUT_RATE) +
+            usage.completion_tokens * Number(process.env.OUTPUT_RATE)) /
+          1e6
+        : null
   let args: Record<string, unknown> = {}
   let parsed = false
   if (call?.name === 'search_restaurants') {
