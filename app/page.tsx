@@ -1,6 +1,8 @@
 'use client'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
+  Mic,
+  Volume2,
   ArrowUp,
   ArrowRight,
   ChefHat,
@@ -239,7 +241,63 @@ function Account({
     </main>
   )
 }
+type Recognition = {
+  lang: string
+  start: () => void
+  onresult: (e: { results: { transcript: string }[][] }) => void
+  onerror: () => void
+  onend: () => void
+}
+function meal() {
+  const hour = new Date(Date.now() + 19800000).getUTCHours()
+  return hour < 5
+    ? 'a light meal'
+    : hour < 11
+      ? 'breakfast'
+      : hour < 16
+        ? 'lunch'
+        : hour < 19
+          ? 'a light meal'
+          : 'dinner'
+}
 export default function Page() {
+  const [notice, note] = useState(''),
+    [listening, listen] = useState(false)
+  const [link, share] = useState(''),
+    [guest, join] = useState(''),
+    [menu, show] = useState<Pick<Item, 'name' | 'price' | 'id' | 'allergens'>[]>([])
+  function dictate() {
+    const w = window as Window & {
+      SpeechRecognition?: new () => Recognition
+      webkitSpeechRecognition?: new () => Recognition
+    }
+    const Speech = w.SpeechRecognition || w.webkitSpeechRecognition
+    if (!Speech) return note('Voice unavailable. Type your request instead.')
+    try {
+      const mic = new Speech()
+      mic.lang = 'en-IN'
+      mic.onresult = (e) => {
+        write(e.results[0][0].transcript)
+        note('Review the wording before sending.')
+      }
+      mic.onerror = () => note('No audio captured. Type your request instead.')
+      mic.onend = () => listen(false)
+      mic.start()
+      listen(true)
+      note('Listening…')
+    } catch {
+      listen(false)
+      note('Voice unavailable. Type your request instead.')
+    }
+  }
+  function speak(s: string) {
+    if (!window.speechSynthesis) return note('Audio unavailable. Read the reply above.')
+    speechSynthesis.cancel()
+    const voice = new SpeechSynthesisUtterance(s)
+    voice.lang = 'en-IN'
+    voice.onerror = () => note('Audio unavailable. Read the reply above.')
+    speechSynthesis.speak(voice)
+  }
   const [me, setMe] = useState<Profile | null>(),
     [settings, toggle] = useState(false),
     [cart, setCart] = useState<Cart>(),
@@ -251,6 +309,42 @@ export default function Page() {
     [orderID, track] = useState(''),
     [order, setOrder] = useState<Order>(),
     [error, warn] = useState('')
+  useEffect(() => {
+    if (!me) return
+    const code = new URLSearchParams(location.hash.slice(1)).get('group')
+    if (!code) return
+    join(code)
+    request('group', { action: 'menu', code })
+      .then((r) => {
+        show(r.items)
+        if (!r.items.length) warn('No shared dishes fit both profiles and the remaining budget.')
+      })
+      .catch((e) => warn(e.message))
+  }, [me])
+  useEffect(() => {
+    if (!link || busy) return
+    let mounted = true
+    const tick = setInterval(
+      () =>
+        void request('commerce/view_cart', {})
+          .then((next) => {
+            if (mounted && next.revision !== cart?.revision) {
+              setCart(next)
+              ask(false)
+              share('')
+              note('Cart updated. Review it before confirming.')
+            }
+          })
+          .catch((e) => warn(e.message)),
+      6000,
+    )
+    const expiry = setTimeout(() => share(''), 900000)
+    return () => {
+      mounted = false
+      clearInterval(tick)
+      clearTimeout(expiry)
+    }
+  }, [link, busy, cart?.revision])
   const log = useRef<HTMLDivElement>(null)
   async function refresh() {
     try {
@@ -285,6 +379,7 @@ export default function Page() {
     if (!message.trim() || busy) return
     setBusy(true)
     write('')
+    note('')
     ask(false)
     setOptions([])
     warn('')
@@ -312,7 +407,11 @@ export default function Page() {
         pending = lines.pop()!
         for (const line of lines) {
           const { event, data } = JSON.parse(line)
-          if (event === 'cart') setCart(data)
+          if (event === 'notice') note(data)
+          if (event === 'cart') {
+            setCart(data)
+            if (data.revision !== cart?.revision) share('')
+          }
           if (event === 'tool') update((m) => ({ ...m, tools: [...(m.tools ?? []), data] }))
           if (event === 'options') setOptions(data)
           if (event === 'confirm') ask(true)
@@ -381,7 +480,7 @@ export default function Page() {
                 {[
                   'Order something spicy under ₹300 in 30 minutes',
                   'Show me mild dishes',
-                  'Find a quick lunch',
+                  'Suggest ' + meal(),
                   ...(order ? ['My usual'] : []),
                 ].map((s) => (
                   <button className="idea" key={s} onClick={() => send(s)}>
@@ -458,12 +557,32 @@ export default function Page() {
               placeholder="Ask Genie…"
               onChange={(e) => write(e.target.value)}
             />
+            <button
+              type="button"
+              aria-label="Dictate request"
+              title="Dictate using browser speech services"
+              disabled={busy || listening}
+              onClick={dictate}
+            >
+              <Mic size={18} />
+            </button>
+            {messages.at(-1)?.text && (
+              <button
+                type="button"
+                aria-label="Read reply aloud"
+                disabled={busy}
+                onClick={() => speak(messages.at(-1)!.text)}
+              >
+                <Volume2 size={18} />
+              </button>
+            )}
             <button className="primary" aria-label="Send" disabled={busy || !text.trim()}>
               <ArrowUp size={20} />
             </button>
           </form>
           <small className="note">
-            Simulated orders · Food requests may be processed by ScaleDown. Use test details only.
+            <span role="status">{notice}</span> Simulation · Requests may go to OpenRouter /
+            ScaleDown. Use test details.
           </small>
         </section>
         <aside>
@@ -485,6 +604,34 @@ export default function Page() {
             ))}
           </div>
           {error && <p role="alert">{error}</p>}
+          {guest && (
+            <section>
+              <h3>Join a group order</h3>
+              <p>Add one dish to your friend’s cart. They review and confirm.</p>
+              {menu.map((d) => (
+                <button
+                  key={d.id}
+                  className="idea"
+                  disabled={busy}
+                  onClick={async () => {
+                    setBusy(true)
+                    try {
+                      await request('group', { action: 'add', code: guest, dish_id: d.id })
+                      join('')
+                      history.replaceState(null, '', '/')
+                      note('Added to your friend’s cart.')
+                    } catch (e) {
+                      warn((e as Error).message)
+                    } finally {
+                      setBusy(false)
+                    }
+                  }}
+                >
+                  {d.name} · {prices(d.price)} · {d.allergens?.join(', ') || 'Check allergens'}
+                </button>
+              ))}
+            </section>
+          )}
           {!cart?.items.length ? (
             <div className="empty">
               <ReceiptText size={33} />
@@ -544,6 +691,31 @@ export default function Page() {
               <button disabled={busy} className="primary" onClick={() => send('Review cart')}>
                 Review cart <ArrowRight size={16} />
               </button>
+              <button
+                className="link"
+                disabled={busy}
+                onClick={async () => {
+                  try {
+                    const r = await request('group', { action: 'invite' })
+                    share(location.origin + '/#group=' + r.code)
+                  } catch (e) {
+                    warn((e as Error).message)
+                  }
+                }}
+              >
+                Invite a friend
+              </button>
+              {link && (
+                <label>
+                  Copy and share for one addition within 15 minutes. Cart edits end this invite.
+                  <input
+                    readOnly
+                    aria-label="Group link"
+                    onFocus={(e) => e.target.select()}
+                    value={link}
+                  />
+                </label>
+              )}
             </>
           )}
         </aside>

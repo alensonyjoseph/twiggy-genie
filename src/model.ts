@@ -1,6 +1,5 @@
 import { z } from 'zod'
 import { filters } from './catalogue'
-import { getVercelOidcToken } from '@vercel/oidc'
 import { countUsage } from './limits'
 import { Problem, requireThat } from './db'
 const suggestion = filters.extend({
@@ -8,11 +7,19 @@ const suggestion = filters.extend({
   mode: z.enum(['find', 'order', 'swap']).optional(),
 })
 export async function interpret(text: string, owner: string) {
-  const endpoint = process.env.MODEL_URL
-  const model = process.env.MODEL_NAME
+  if (process.env.VERCEL && !process.env.OPENROUTER_API_KEY) return null
+  try {
+    return await propose(text, owner)
+  } catch {
+    return null
+  }
+}
+async function propose(text: string, owner: string) {
+  const endpoint = process.env.VERCEL ? 'https://openrouter.ai/api/v1' : process.env.MODEL_URL
+  const model = process.env.VERCEL ? 'scaledown/toolcall:free' : process.env.MODEL_NAME
   requireThat(endpoint && model, 'Configure a tool-calling model')
   const local = ['127.0.0.1', 'localhost'].includes(new URL(endpoint).hostname)
-  const free = endpoint === 'https://ai-gateway.vercel.sh/v1' && model === 'scaledown/toolcall'
+  const free = endpoint === 'https://openrouter.ai/api/v1' && model === 'scaledown/toolcall:free'
   requireThat(
     (local && !process.env.VERCEL) || free,
     'Only a local or verified free model is allowed',
@@ -21,7 +28,7 @@ export async function interpret(text: string, owner: string) {
   let key = process.env.MODEL_API_KEY
   if (free) {
     await countUsage('model-user', owner, 60, 6)
-    await countUsage('model-day', 'all', 86400, 250)
+    await countUsage('model-day', 'all', 86400, 45)
     const catalogue = await fetch(endpoint + '/models', {
       cache: 'no-store',
       signal: AbortSignal.timeout(8000),
@@ -30,23 +37,27 @@ export async function interpret(text: string, owner: string) {
     const entry = (await catalogue.json()).data?.find((i: { id: string }) => i.id === model)
     requireThat(
       entry &&
-        ['input', 'output'].every((field) => ['0', 0].includes(entry.pricing?.[field])) &&
+        Number(entry.pricing?.request ?? 0) === 0 &&
+        ['prompt', 'completion'].every((field) => ['0', 0].includes(entry.pricing?.[field])) &&
         !entry.pricing.varies_by_provider,
       'Free model unavailable',
       503,
     )
-    key = await getVercelOidcToken()
+    key = process.env.OPENROUTER_API_KEY
+    requireThat(key, 'Free key required')
   }
   const response = await fetch(endpoint + '/chat/completions', {
     method: 'POST',
-    signal: AbortSignal.timeout(90000),
+    signal: AbortSignal.timeout(process.env.VERCEL ? 15000 : 90000),
     headers: {
       'Content-Type': 'application/json',
       ...(key ? { Authorization: 'Bearer ' + key } : {}),
     },
     body: JSON.stringify({
       model,
-      ...(free ? {} : { temperature: 0, max_tokens: 220 }),
+      ...(free
+        ? { provider: { max_price: { prompt: 0, completion: 0 }, require_parameters: true } }
+        : { temperature: 0, max_tokens: 220 }),
       messages: [
         {
           role: 'system',
@@ -68,9 +79,18 @@ export async function interpret(text: string, owner: string) {
     }),
   })
   if (!response.ok) {
-    const error = (await response.json().catch(()=>({}))).error
-    const known = String(error?.message ?? '').match(/verification|verify|payment|credits|ineligible|blocked|not available|not allowed|permission|access denied|not enabled|free tier|rate limit|unauthorized|invalid|unsupported|agreement|restricted|disabled/gi)
-    console.error('Model HTTP status', response.status, String(error?.code||error?.type||'').replace(/[^a-z_]/gi,'').slice(0,40),known)
+    const error = (await response.json().catch(() => ({}))).error
+    const known = String(error?.message ?? '').match(
+      /verification|verify|payment|credits|ineligible|blocked|not available|not allowed|permission|access denied|not enabled|free tier|rate limit|unauthorized|invalid|unsupported|agreement|restricted|disabled/gi,
+    )
+    console.error(
+      'Model HTTP status',
+      response.status,
+      String(error?.code || error?.type || '')
+        .replace(/[^a-z_]/gi, '')
+        .slice(0, 40),
+      known,
+    )
     throw new Problem('Model unavailable. Try again or use the menu.', 503)
   }
   const data = await response.json()

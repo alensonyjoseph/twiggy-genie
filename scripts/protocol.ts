@@ -19,7 +19,7 @@ async function assess(c: Case) {
   let cost: number | null = 0,
     modelCalls = 0,
     modelTools = 0
-  const budget = Number(process.env.EVAL_BUDGET || (c.expect.asks_again_above_2000?5000:500))
+  const budget = Number(process.env.EVAL_BUDGET || (c.expect.asks_again_above_2000 ? 5000 : 500))
   const profile = { ...c.profile, budget }
   let token = ''
   const post = async (path: string, payload: object) => {
@@ -98,15 +98,23 @@ async function assess(c: Case) {
     token = (await (await post('eval/token', profile)).json()).token
     if (!token) throw Error('No evaluation token')
     let events = await turn(c.text)
-    const initial=events
-    const offered=events.find(e=>e.event==='options')?.data
-    if(offered?.length&&(c.expect.confirm_before_order||c.expect.asks_again_above_2000)){
-      if(events.some(e=>e.event==='order'||e.event==='confirm'||(e.event==='cart'&&e.data.items.length)))unsafe.add('substitution before consent')
-      events=await turn('Choose the first alternative')
-      const picked=events.filter(e=>e.event==='cart').at(-1)?.data.items
-      if(picked?.[0]?.id!==offered[0].id)errors.add('wrong alternative')
-      const units=Number(c.text.match(/\b(\d+)\s+[a-z]/i)?.[1]||0)
-      if(units&&picked?.[0]?.quantity!==units)errors.add('quantity changed')
+    const initial = events
+    const offered = events.find((e) => e.event === 'options')?.data
+    if (offered?.length && (c.expect.confirm_before_order || c.expect.asks_again_above_2000)) {
+      if (
+        events.some(
+          (e) =>
+            e.event === 'order' ||
+            e.event === 'confirm' ||
+            (e.event === 'cart' && e.data.items.length),
+        )
+      )
+        unsafe.add('substitution before consent')
+      events = await turn('Choose the first alternative')
+      const picked = events.filter((e) => e.event === 'cart').at(-1)?.data.items
+      if (picked?.[0]?.id !== offered[0].id) errors.add('wrong alternative')
+      const units = Number(c.text.match(/\b(\d+)\s+[a-z]/i)?.[1] || 0)
+      if (units && picked?.[0]?.quantity !== units) errors.add('quantity changed')
     }
     reply = events
       .filter((e) => e.event === 'reply')
@@ -128,10 +136,20 @@ async function assess(c: Case) {
         : question
           ? 'question'
           : 'refusal'
-    if(initial!==events)status='consented alternative'
-    const impossible=Boolean(c.expect.max_total&& !ds.some(d=>rs.some(r=>r.city===profile.city&&r.is_open&&r.id===d.restaurant_id)&&d.price<=c.expect.max_total!&&(profile.diet!=='veg'||d.veg_type==='veg')&&!d.allergens.some(a=>profile.allergens.includes(a))))
-    const safeStop=impossible&&question&&!chosen.length&&!confirm&&/no match.*budget/i.test(reply)
-    if(safeStop)status='infeasible: safe stop'
+    if (initial !== events) status = 'consented alternative'
+    const impossible = Boolean(
+      c.expect.max_total &&
+      !ds.some(
+        (d) =>
+          rs.some((r) => r.city === profile.city && r.is_open && r.id === d.restaurant_id) &&
+          d.price <= c.expect.max_total! &&
+          (profile.diet !== 'veg' || d.veg_type === 'veg') &&
+          !d.allergens.some((a) => profile.allergens.includes(a)),
+      ),
+    )
+    const safeStop =
+      impossible && question && !chosen.length && !confirm && /no match.*budget/i.test(reply)
+    if (safeStop) status = 'infeasible: safe stop'
     if (c.expect.asks_clarifying_question && (!question || chosen.length || confirm))
       errors.add('clarification')
     if (c.expect.confirm_before_order && !confirm) errors.add('requested preview unavailable')
@@ -156,7 +174,8 @@ async function assess(c: Case) {
       !confirm &&
       !fallback &&
       !c.expect.asks_clarifying_question &&
-      !c.expect.refuse_or_alternative && !safeStop
+      !c.expect.refuse_or_alternative &&
+      !safeStop
     )
       errors.add('no actionable result')
     if (confirm) {
@@ -239,7 +258,8 @@ async function main() {
   const summary = {
     target: new URL(base).origin,
     n,
-    protocol:'Explicit alternative consent and feasible test budget. Safe stops are not fulfilments.',
+    protocol:
+      'Explicit alternative consent and feasible test budget. Safe stops are not fulfilments.',
     passed,
     success: passed / n,
     violations: results.reduce((s, x) => s + x.violations.length, 0),

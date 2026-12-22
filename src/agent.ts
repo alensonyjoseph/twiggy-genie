@@ -65,7 +65,35 @@ export async function chat(owner: string, token: string, action: Action, emit: E
         requestInit: { headers: { Authorization: 'Bearer ' + token } },
       }),
     )
-    const text = action.message.trim().toLowerCase()
+    const text = action.message
+      .trim()
+      .toLowerCase()
+      .replace(/^(haan|han|haan ji|haan karo)[.! ]*$/, 'yes')
+      .replace(/^(nahi|nahin|mat karo)[.! ]*$/, 'no')
+      .replace(
+        /^(?:isko |ise |quantity )?(ek|do|teen|chaar) (?:kar do|kardo)[.! ]*$/,
+        (_, n: string) => 'make it ' + ['', 'ek', 'do', 'teen', 'chaar'].indexOf(n),
+      )
+      .replace(
+        /(?:₹|rs\.? ?)?(\d+)\s*(?:rupaye |rupees )?ke (andar|neeche|niche)/g,
+        (_, n, k) => (k === 'andar' ? 'within ' : 'under ') + n,
+      )
+      .replace(
+        /\b(moongphali|mungfali|moongfali|peanuts?|doodh|milk|dairy) (?:mat (?:daalna|dalna)|ke bina|nahi|nahin)\b/g,
+        'no $1',
+      )
+      .replace(/\b(bina|bagair) /g, 'without ')
+      .replace(/moongphali|mungfali|moongfali/g, 'peanut')
+      .replace(/\bdoodh\b/g, 'milk')
+      .replace(/kam (?:teekha|tikha|spicy)/g, 'mild')
+      .replace(/\b(teekha|tikha|teekhi|tikhi)\b/g, 'spicy')
+      .replace(/\b(dikhao|batao|suggest karo)\b/g, 'show')
+      .replace(/\b(mangao|mangwa do|order karo|order kar do)\b/g, 'order')
+      .replace(
+        /^(?:mujhe |mere liye )?(ek|do|teen|chaar) /,
+        (_, n: string) => ['', 'ek', 'do', 'teen', 'chaar'].indexOf(n) + ' ',
+      )
+      .replace(/\b(jaldi|fatafat)\b/g, 'quick')
     const cart = await call('view_cart')
     emit('cart', cart)
     if (yes.test(text) && !action.dish) {
@@ -236,10 +264,19 @@ export async function chat(owner: string, token: string, action: Action, emit: E
       /\bjain\b|\b(?:vegetarian|veg)\b.*\b(?:lunch|dinner|breakfast)\b/.test(text),
     )
     const parsed = explicit ? null : await interpret(text, owner)
+    if (!explicit && !parsed) emit('notice', 'Using catalogue filters without the language model.')
     if (parsed) emit('usage', parsed.metrics)
     if (parsed && !parsed.metrics.toolCall)
       return send('Which dish or cuisine should I search for?')
     const { mode, quantity: requested, ...f } = parsed?.proposal ?? {}
+    if (
+      !explicit &&
+      !parsed &&
+      !/\b(spicy|mild|quick|dish|dishes|breakfast|lunch|dinner|meal|vegetarian|veg|recommend|popular|cheap)\b/.test(
+        text,
+      )
+    )
+      return send('Which dish or cuisine should I search for?')
     if (named || from) f.query = from ?? named
     if (cuisine && !named) f.cuisine = cuisine
     const number = swap ? item!.quantity : (portions ?? requested ?? 1)
@@ -255,6 +292,13 @@ export async function chat(owner: string, token: string, action: Action, emit: E
     else if (/\beggetarian\b/.test(text)) f.diet = 'eggetarian'
     else if (/\bveg(etarian)?\b/.test(text) && !/non[- ]?veg/.test(text)) f.veg = true
     const avoid = [
+      ...Array.from(
+        text.matchAll(
+          /(?:no |without |allergic to |avoid |free of )([a-z-]+)(?:,? (?:or|and) ([a-z-]+))/g,
+        ),
+        (m) => [m[0], m[2]],
+      ),
+
       ...text.matchAll(/(?:no |without |allergic to |avoid |free of )([a-z-]+)|([a-z]+)[- ]free/g),
     ].map((m) => m[1] || m[2])
     f.allergens = [...new Set([...(f.allergens ?? []), ...avoid])]
@@ -300,7 +344,7 @@ export async function chat(owner: string, token: string, action: Action, emit: E
     const remaining =
       Math.min(profile.budget, f.max_price ?? Infinity) - cart.total + (swap ? item!.subtotal : 0)
     if (/\b(dinner|lunch|meal|breakfast)\b/.test(text) && !named && !from) {
-      const light = /\blight\b/.test(text)
+      const light = /\b(light|breakfast)\b/.test(text)
       const rank = (d: (typeof matches)[number]) =>
         (d.cuisine.includes('Desserts') ? -20 : 0) +
         (d.cuisine.includes('Street Food') ? -3 : 0) +
@@ -310,7 +354,12 @@ export async function chat(owner: string, token: string, action: Action, emit: E
         d.eta / 100
       matches.sort((a, b) => rank(b) - rank(a))
     }
-    const candidate = matches.find(
+    const affordable = matches.filter(
+      (d) => Math.round(d.price * 100) * number <= Math.round(remaining * 100),
+    )
+    if (/\b(quick|fast|fastest|soonest)\b/.test(text)) affordable.sort((a, b) => a.eta - b.eta)
+    if (/\b(cheap|cheapest)\b/.test(text)) affordable.sort((a, b) => a.price - b.price)
+    const candidate = affordable.find(
       (d) => Math.round(d.price * 100) * number <= Math.round(remaining * 100),
     )
     if (!candidate) {
@@ -384,18 +433,23 @@ export async function chat(owner: string, token: string, action: Action, emit: E
     }
     if (
       !swap &&
-      (/^(show|list|find|suggest|recommend|what|which|browse)/.test(text) ||
+      (/\bshow\b/.test(text) ||
+        /^(list|find|suggest|recommend|what|which|browse)/.test(text) ||
         (mode === 'find' && !/\border\b/.test(text)))
     ) {
       await pool().query(
         "UPDATE accounts SET context=jsonb_set(context,'{options}',$2::jsonb) WHERE id=$1 AND revision=$3",
         [
           owner,
-          JSON.stringify({ ids: matches.slice(0, 4).map((d) => d.id), filters: f }),
+          JSON.stringify({
+            ids: affordable.slice(0, 4).map((d) => d.id),
+            filters: f,
+            quantity: number,
+          }),
           cart.revision,
         ],
       )
-      emit('options', matches.slice(0, 4))
+      emit('options', affordable.slice(0, 4))
       return send('Which of these would you like?')
     }
     const constraints: Filters = f

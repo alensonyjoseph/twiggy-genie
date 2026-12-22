@@ -1,3 +1,5 @@
+import { z } from 'zod'
+import { paise } from './catalogue'
 import { isDeepStrictEqual } from 'node:util'
 import { tx, secret, digest, requireThat, type Conn } from './db'
 import { catalogue, matches, quote, type Filters, type Line, type Item } from './catalogue'
@@ -167,4 +169,67 @@ export async function execute<T extends Tool>(owner: string, name: T, raw: unkno
     return { status: 'PLACED', order_id: order.id, cart: snapshot }
   })
   return outputs[name].parse(result) as import('zod').output<(typeof outputs)[T]>
+}
+// A single-use capability allows one compatible addition, never checkout.
+export async function group(owner: string, input: unknown) {
+  const a = z
+    .discriminatedUnion('action', [
+      z.object({ action: z.literal('invite') }),
+      z.object({ action: z.literal('menu'), code: z.string().regex(/^[a-f0-9]{64}$/) }),
+      z.object({
+        action: z.literal('add'),
+        code: z.string().regex(/^[a-f0-9]{64}$/),
+        dish_id: z.string().max(100),
+      }),
+    ])
+    .parse(input)
+  return tx(async (db) => {
+    if (a.action === 'invite') {
+      const code = secret()
+      const r = await db.query(
+        "UPDATE accounts SET context=jsonb_set(context,'{invite}',$2::jsonb) WHERE id=$1 AND jsonb_array_length(cart)>0",
+        [owner, JSON.stringify({ hash: digest(code), until: Date.now() + 900000 })],
+      )
+      requireThat(r.rowCount, 'Start your cart first')
+      return { code }
+    }
+    const host = (
+      await db.query("SELECT * FROM accounts WHERE context->'invite'->>'hash'=$1 FOR UPDATE", [
+        digest(a.code),
+      ])
+    ).rows[0]
+    requireThat(
+      host && host.context.invite.until > Date.now() && host.id !== owner,
+      'Invite expired, used or belongs to you',
+    )
+    const guest: Profile = (await db.query('SELECT profile FROM accounts WHERE id=$1', [owner]))
+      .rows[0].profile
+    const p: Profile = host.profile,
+      lines: Line[] = host.cart,
+      f: Filters = host.context.constraints ?? {}
+    requireThat(p.city === guest.city, 'Join from the same delivery city')
+    const cart = await quote(db, p, lines, f)
+    const choices = (await catalogue(db, p)).filter(
+      (d) =>
+        d.restaurant_id === cart.items[0].restaurant_id &&
+        matches(d, p, f) &&
+        matches(d, guest, {}) &&
+        paise(d.price) + paise(cart.total) <= paise(Math.min(p.budget, f.max_price ?? Infinity)) &&
+        (lines.find((l) => l.dish_id === d.id)?.quantity ?? 0) < 99,
+    )
+    if (a.action === 'menu')
+      return {
+        items: choices.map(({ id, name, price, allergens }) => ({ id, name, price, allergens })),
+      }
+    requireThat(
+      choices.some((d) => d.id === a.dish_id),
+      'That dish is unavailable for this group',
+    )
+    const current = lines.find((l) => l.dish_id === a.dish_id)
+    if (current) current.quantity++
+    else lines.push({ dish_id: a.dish_id, quantity: 1 })
+    await quote(db, p, lines, f)
+    await change(db, host.id, lines, f)
+    return { ok: true }
+  })
 }

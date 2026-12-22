@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { countUsage } from '../../../src/limits'
 import { session } from '../../../src/accounts'
-import { execute, updateProfile } from '../../../src/commerce'
+import { execute, updateProfile, group } from '../../../src/commerce'
 import { pool, digest, Problem } from '../../../src/db'
 import { origin, token, user, failure, body } from '../../../src/http'
 import { inputs, type Tool } from '../../../src/tools'
@@ -35,6 +35,10 @@ export async function POST(req: NextRequest, ctx: Context) {
       return response
     }
     const owner = await user(req)
+    if (path === 'group') {
+      await countUsage('group', owner, 60, 30)
+      return NextResponse.json(await group(owner, data))
+    }
     if (path === 'profile') return NextResponse.json(await updateProfile(owner, data))
     const key = path.split('/')[1] as Tool
     if (path === 'commerce/' + key && Object.hasOwn(inputs, key))
