@@ -38,6 +38,14 @@ async function main() {
       await input.press('Enter')
     }
     await fit()
+    await p.getByRole('button', { name: /^Suggest / }).waitFor()
+    await p.evaluate(() => {
+      for (const n of ['SpeechRecognition', 'webkitSpeechRecognition'])
+        Object.defineProperty(window, n, { value: undefined, configurable: true })
+    })
+    await button('Dictate request').click()
+    await p.getByText(/Voice unavailable/).waitFor()
+    console.log('PASS contextual prompt and voice unavailable text fallback')
     await send(
       local
         ? "Order something spicy under ₹300 in 30 minutes, no peanuts, I'm vegetarian"
@@ -45,6 +53,7 @@ async function main() {
     )
     const confirm = button('Yes, confirm')
     await confirm.waitFor({ timeout: 120000 })
+    await button('Read reply aloud').waitFor()
     const first = await p.locator('.total b').innerText()
     assert.ok(Number(first.replace('₹', '')) <= 300)
     if (local) assert.equal(first, '₹120.25')
@@ -84,4 +93,6 @@ main()
     console.error(e)
     process.exitCode = 1
   })
-  .finally(() => pool().end())
+  .finally(async () => {
+    if (process.env.REGRESSION === '1') await pool().end()
+  })

@@ -266,7 +266,8 @@ export async function chat(owner: string, token: string, action: Action, emit: E
     const parsed = explicit ? null : await interpret(text, owner)
     if (!explicit && !parsed) emit('notice', 'Using catalogue filters without the language model.')
     if (parsed) emit('usage', parsed.metrics)
-    if (parsed && !parsed.metrics.toolCall)
+    const label = parsed && 'label' in parsed.metrics ? parsed.metrics.label : undefined
+    if (parsed && !parsed.metrics.toolCall && !label)
       return send('Which dish or cuisine should I search for?')
     const { mode, quantity: requested, ...f } = parsed?.proposal ?? {}
     if (
@@ -305,7 +306,10 @@ export async function chat(owner: string, token: string, action: Action, emit: E
     if (/less spicy|milder|not spicy|mild/.test(text)) {
       delete f.min_spice
       f.max_spice = item ? Math.max(0, item.spice - 1) : 1
-    } else if (/spicy/.test(text)) f.min_spice = 3
+    } else if (/spicy/.test(text)) {
+      delete f.max_spice
+      f.min_spice = 3
+    }
     if (
       !named &&
       !from &&
@@ -327,6 +331,7 @@ export async function chat(owner: string, token: string, action: Action, emit: E
       !/\b(spicy|mild|jain|lunch|dinner|breakfast|meal|vegetarian|veg|quick|cheap|popular|recommend|budget|food|dish|dishes)\b/.test(
         text,
       ) &&
+      (!label || label === 'any') &&
       !f.max_price &&
       !swap
     )
@@ -357,8 +362,10 @@ export async function chat(owner: string, token: string, action: Action, emit: E
     const affordable = matches.filter(
       (d) => Math.round(d.price * 100) * number <= Math.round(remaining * 100),
     )
-    if (/\b(quick|fast|fastest|soonest)\b/.test(text)) affordable.sort((a, b) => a.eta - b.eta)
-    if (/\b(cheap|cheapest)\b/.test(text)) affordable.sort((a, b) => a.price - b.price)
+    if (label === 'fast' || /\b(quick|fast|fastest|soonest)\b/.test(text))
+      affordable.sort((a, b) => a.eta - b.eta)
+    if (label === 'cheap' || /\b(cheap|cheapest)\b/.test(text))
+      affordable.sort((a, b) => a.price - b.price)
     const candidate = affordable.find(
       (d) => Math.round(d.price * 100) * number <= Math.round(remaining * 100),
     )

@@ -1,3 +1,4 @@
+import { semantic } from './semantic'
 import { z } from 'zod'
 import { filters } from './catalogue'
 import { countUsage } from './limits'
@@ -7,10 +8,17 @@ const suggestion = filters.extend({
   mode: z.enum(['find', 'order', 'swap']).optional(),
 })
 export async function interpret(text: string, owner: string) {
-  if (process.env.VERCEL && !process.env.OPENROUTER_API_KEY) return null
+  if (!process.env.VERCEL || process.env.OPENROUTER_API_KEY) {
+    try {
+      const result = await propose(text, owner)
+      if (result.metrics.toolCall) return result
+    } catch {}
+  }
   try {
-    return await propose(text, owner)
+    await countUsage('semantic', owner, 60, 20)
+    return await semantic(text)
   } catch {
+    console.error('Semantic model unavailable')
     return null
   }
 }

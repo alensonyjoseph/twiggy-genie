@@ -16,13 +16,17 @@
     "start:test": "node --env-file=private/test.env node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3188",
     "start:local": "next start -H 127.0.0.1 -p 3189",
     "remote": "tsx tests/remote.ts",
-    "additional": "tsx tests/official.ts"
+    "additional": "tsx tests/official.ts",
+    "prebuild": "node scripts/encoder.mjs",
+    "protocol": "tsx scripts/protocol.ts",
+    "bonus": "tsx tests/bonus.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3",
     "@vercel/oidc": "^6.0.6",
     "lucide-react": "^1.94.0",
     "next": "^16.5.3",
+    "onnxruntime-web": "1.31.1",
     "pg": "^8.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
