@@ -222,7 +222,7 @@ function Account({
           </>
         )}
         {error && <p role="alert">{error}</p>}
-        <button className="primary" disabled={busy}>
+        <button className="primary" disabled={busy || (signup && !cities.length)}>
           {profile ? 'Save changes' : signup ? 'Create account' : 'Sign in'}{' '}
           <ArrowRight size={18} />
         </button>
@@ -407,6 +407,8 @@ export default function Page() {
         pending = lines.pop()!
         for (const line of lines) {
           const { event, data } = JSON.parse(line)
+          if (event === 'usage')
+            note(data.semantic ? 'MiniLM · semantic search' : data.model + ' · tool call')
           if (event === 'notice') note(data)
           if (event === 'cart') {
             setCart(data)

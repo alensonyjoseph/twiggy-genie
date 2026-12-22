@@ -22,8 +22,10 @@ async function main() {
     const fit = async () =>
       assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
     await p.goto(base)
-    await p.getByLabel('Email').fill(randomUUID() + '@example.test')
-    await p.getByLabel('Password').fill(randomUUID())
+    const email = randomUUID() + '@example.test',
+      password = randomUUID()
+    await p.getByLabel('Email').fill(email)
+    await p.getByLabel('Password').fill(password)
     await p
       .getByLabel('City')
       .selectOption(local ? testProfile.city : process.env.BROWSER_CITY || 'Bengaluru')
@@ -46,6 +48,21 @@ async function main() {
     await button('Dictate request').click()
     await p.getByText(/Voice unavailable/).waitFor()
     console.log('PASS contextual prompt and voice unavailable text fallback')
+    await p.evaluate(() => {
+      class MockMic {
+        onresult!: (e: unknown) => void
+        onend!: () => void
+        start() {
+          this.onresult({ results: [[{ transcript: 'Review my meal' }]] })
+          this.onend()
+        }
+      }
+      Object.defineProperty(window, 'SpeechRecognition', { value: MockMic, configurable: true })
+    })
+    await button('Dictate request').click()
+    assert.equal(await input.inputValue(), 'Review my meal')
+    assert.equal(await p.locator('article').count(), 0)
+    console.log('PASS simulated speech input stays editable and unsent')
     await send(
       local
         ? "Order something spicy under ₹300 in 30 minutes, no peanuts, I'm vegetarian"
@@ -54,6 +71,22 @@ async function main() {
     const confirm = button('Yes, confirm')
     await confirm.waitFor({ timeout: 120000 })
     await button('Read reply aloud').waitFor()
+    await p.evaluate(() =>
+      Object.defineProperty(window, 'speechSynthesis', {
+        value: {
+          cancel() {},
+          speak(u: SpeechSynthesisUtterance) {
+            document.body.dataset.spoken = u.text
+          },
+        },
+      }),
+    )
+    await button('Read reply aloud').click()
+    assert.match(
+      (await p.locator('body').getAttribute('data-spoken')) ?? '',
+      /Place this simulated order/,
+    )
+    console.log('PASS simulated readback adapter')
     const first = await p.locator('.total b').innerText()
     assert.ok(Number(first.replace('₹', '')) <= 300)
     if (local) assert.equal(first, '₹120.25')
@@ -84,6 +117,22 @@ async function main() {
     await button('Sign out').click()
     await button('Create account').waitFor()
     console.log('PASS sign out')
+    await button('Already registered? Sign in').click()
+    await p.getByLabel('Email').fill(email)
+    await p.getByLabel('Password').fill(password)
+    await button('Sign in').click()
+    await button('My usual').click()
+    await confirm.waitFor()
+    assert.equal(await p.locator('.total b').innerText(), local ? '₹240.50' : '₹184.00')
+    await button('No thanks').click()
+    await p.getByText(/Nothing placed/).waitFor()
+    await button('Preferences').click()
+    await p.getByLabel('Budget (₹)').fill('250')
+    await button('Save changes').click()
+    await p.getByText('₹250 budget').waitFor()
+    await p.getByText('Your cart is empty').waitFor()
+    await button('Sign out').click()
+    console.log('PASS login, usual, decline, profile update and cart invalidation')
   } finally {
     await browser.close()
   }

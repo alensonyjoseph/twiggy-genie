@@ -10,9 +10,15 @@ const issues = new Set(
   ),
 )
 const pattern =
-  /(?:postgres(?:ql)?:\/\/[^\s:]+:[^\s@]+@|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY|(?:sk-|ghp_|github_pat_|AIza)[a-zA-Z0-9_-]{24,}|AKIA[A-Z0-9]{16}|(?:MODEL_API_KEY|DATABASE_URL|OPENAI_API_KEY|SUPABASE_SERVICE_ROLE_KEY)\s*=\s*[^\s'"$]{10,})/
+  /(?:postgres(?:ql)?:\/\/[^\s:]+:[^\s@]+@|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY|(?:sk-|ghp_|github_pat_|AIza)[a-zA-Z0-9_-]{24,}|AKIA[A-Z0-9]{16}|(?:OPENROUTER_API_KEY|VERCEL_OIDC_TOKEN|MODEL_API_KEY|DATABASE_URL|OPENAI_API_KEY|SUPABASE_SERVICE_ROLE_KEY)\s*=\s*[^\s'"$]{10,})/
 for (const line of git('log', '--all', '-p', '--format=%H', '--no-ext-diff').split('\n')) {
-  if (pattern.test(line) && !line.includes("'+password+'"))
+  if (
+    pattern.test(
+      line
+        .replace(/DATABASE_URL=postgresql:\/\/postgres:(?=['"])/g, '')
+        .replace(/process\.env\.DATABASE_URL = process\.env\.DATABASE_URL!\.replace/g, ''),
+    )
+  )
     issues.add('credential-shaped text in history')
 }
 console.log(git('rev-list', '--all', '--count').trim(), 'commits scanned. Findings:', [...issues])

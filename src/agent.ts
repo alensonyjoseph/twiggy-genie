@@ -127,6 +127,8 @@ export async function chat(owner: string, token: string, action: Action, emit: E
     await pool().query("UPDATE accounts SET context=context-'pending' WHERE id=$1", [owner])
     if (/^(no|stop|no thanks|never mind|nevermind)[.! ]*$/.test(text))
       return send('Nothing placed. Your cart is still here.')
+    if (/^cancel\b/.test(text) && !/^cancel (my |the )?order[.! ]*$/.test(text))
+      return send('Do you mean cancel my order? Type “cancel my order” to cancel it.')
     if (/^(track|where|status|cancel (my |the )?order)/.test(text)) {
       const last = (
         await pool().query('SELECT id FROM orders WHERE owner=$1 ORDER BY placed DESC LIMIT 1', [
