@@ -6,6 +6,7 @@ export function pool() {
   if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is missing')
   return (globalPool.twiggyPool ??= new Pool({
     connectionString: process.env.DATABASE_URL,
+    ...(process.env.DB_CA ? {ssl:{ca:process.env.DB_CA, rejectUnauthorized:true}}:{}),
     max: process.env.VERCEL ? 3 : 8,
     connectionTimeoutMillis: 10000,
     idleTimeoutMillis: 10000,

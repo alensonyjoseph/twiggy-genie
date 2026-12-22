@@ -25,6 +25,11 @@ export async function load(input: unknown, testing = false) {
         !(await db.query('SELECT 1 FROM restaurants LIMIT 1')).rowCount,
         'Seed into an empty database',
       )
+    if (!testing) {
+      await db.query("INSERT INTO restaurants SELECT row->>'id',row->>'city',row FROM jsonb_array_elements($1) AS row",[JSON.stringify(data.restaurants)])
+      await db.query("INSERT INTO dishes SELECT row->>'id',row->>'restaurant_id',row FROM jsonb_array_elements($1) AS row",[JSON.stringify(data.dishes)])
+      return
+    }
     for (const r of data.restaurants)
       await db.query(
         'INSERT INTO restaurants VALUES($1,$2,$3) ON CONFLICT(id) DO UPDATE SET data=excluded.data,city=excluded.city',
