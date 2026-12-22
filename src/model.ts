@@ -68,7 +68,9 @@ export async function interpret(text: string, owner: string) {
     }),
   })
   if (!response.ok) {
-    console.error('Model HTTP status', response.status)
+    const error = (await response.json().catch(()=>({}))).error
+    const known = String(error?.message ?? '').match(/verification|verify|payment|credits|ineligible|blocked|not available|not allowed|permission|access denied|not enabled|free tier|rate limit|unauthorized|invalid|unsupported|agreement|restricted|disabled/gi)
+    console.error('Model HTTP status', response.status, String(error?.code||error?.type||'').replace(/[^a-z_]/gi,'').slice(0,40),known)
     throw new Problem('Model unavailable. Try again or use the menu.', 503)
   }
   const data = await response.json()
