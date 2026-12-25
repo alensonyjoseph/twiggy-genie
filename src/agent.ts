@@ -103,10 +103,6 @@ export async function chat(owner: string, token: string, action: Action, emit: E
       .replace(/\b(teekha|tikha|teekhi|tikhi)\b/g, 'spicy')
       .replace(/\b(dikhao|batao|suggest karo)\b/g, 'show')
       .replace(/\b(mangao|mangwa do|order karo|order kar do)\b/g, 'order')
-      .replace(
-        /^(?:mujhe |mere liye )?(ek|do|teen|chaar) (?!not\b)/,
-        (_, n: string) => ['', 'ek', 'do', 'teen', 'chaar'].indexOf(n) + ' ',
-      )
       .replace(/\b(jaldi|fatafat)\b/g, 'quick')
     const cart = await call('view_cart')
     emit('cart', cart)
@@ -287,10 +283,17 @@ export async function chat(owner: string, token: string, action: Action, emit: E
     const countText = text.match(
       /(?:\bfor\s+|^(?:order |add |get me )?)(one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b/,
     )?.[1]
-    const portions = countText
-      ? Number(countText) ||
-        'zero one two three four five six seven eight nine ten'.split(' ').indexOf(countText)
-      : undefined
+    // Preserve English auxiliary "do" through intent classification. Infer Hindi
+    // quantities only for requests, never for a question about availability.
+    const hindiCount =
+      !intent.browse &&
+      text.match(/^(?:mujhe |mere liye )?(ek|do|teen|chaar) (?!you\b|we\b|i\b|they\b|not\b)/)?.[1]
+    const portions = hindiCount
+      ? ['', 'ek', 'do', 'teen', 'chaar'].indexOf(hindiCount)
+      : countText
+        ? Number(countText) ||
+          'zero one two three four five six seven eight nine ten'.split(' ').indexOf(countText)
+        : undefined
     const explicit = Boolean(
       named ||
       cuisine ||
