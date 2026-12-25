@@ -34,7 +34,7 @@ const dish = z.object({
 })
 export const intent = z.object({
   id: z.number(),
-  profile: evaluation.omit({ budget: true }),
+  profile: evaluation.partial({ budget: true }),
   text: z.string().min(1),
   expect: z
     .object({
