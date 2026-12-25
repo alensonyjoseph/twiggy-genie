@@ -22,7 +22,7 @@ export async function updateProfile(owner: string, input: unknown) {
     return parsed
   })
 }
-function tighten(a: Filters, b: Filters): Filters {
+export function tighten(a: Filters, b: Filters): Filters {
   const diets = ['jain', 'veg', 'eggetarian', 'nonveg'] as const
   const strict = (d: Filters['diet']) => diets.indexOf(d ?? 'nonveg')
   return {
@@ -32,6 +32,22 @@ function tighten(a: Filters, b: Filters): Filters {
     max_price: Math.min(a.max_price ?? 1e6, b.max_price ?? 1e6),
     max_eta: Math.min(a.max_eta ?? 1e6, b.max_eta ?? 1e6),
   }
+}
+// A newly stated allergy must protect checkout even when the cart already exists.
+export async function rememberSafety(owner: string, f: Filters) {
+  return tx(async (db) => {
+    const row = (await db.query('SELECT context FROM accounts WHERE id=$1 FOR UPDATE', [owner]))
+      .rows[0]
+    const before: Filters = row.context.constraints ?? {}
+    if (!f.allergens?.length && !f.veg && !f.diet) return before
+    const merged = tighten(before, { allergens: f.allergens, veg: f.veg, diet: f.diet })
+    await db.query('DELETE FROM approvals WHERE owner=$1', [owner])
+    await db.query(
+      "UPDATE accounts SET context=jsonb_set(context-'pending','{constraints}',$2::jsonb) WHERE id=$1",
+      [owner, JSON.stringify(merged)],
+    )
+    return merged
+  })
 }
 async function track(db: Conn, owner: string, id: string, cancel: boolean) {
   const row = (
@@ -70,7 +86,7 @@ export async function execute<T extends Tool>(owner: string, name: T, raw: unkno
       const f =
         name === 'get_menu' ? inputs.get_menu.parse(raw) : inputs.search_restaurants.parse(raw)
       const visible = (await catalogue(db, p))
-        .filter((d) => matches(d, p, f))
+        .filter((d) => matches(d, p, { ...f, ...tighten(limits, f) }))
         .sort(
           (a, b) =>
             b.rating - a.rating || a.eta - b.eta || a.price - b.price || a.id.localeCompare(b.id),
@@ -121,11 +137,11 @@ export async function execute<T extends Tool>(owner: string, name: T, raw: unkno
         next.push({ dish_id: a.dish_id, quantity })
       }
       const constraints = next.length ? tighten(limits, a.constraints ?? {}) : {}
-      const result = await quote(db, p, next, constraints)
+      const result = await quote(db, p, next, a.operation === 'remove' ? {} : constraints)
       await change(db, owner, next, constraints)
       return { ...result, revision: revision + 1 }
     }
-    const snapshot = { ...(await quote(db, p, cart, limits)), revision }
+    const snapshot = { ...(await quote(db, p, cart, name === 'view_cart' ? {} : limits)), revision }
     if (name === 'view_cart') return snapshot
     requireThat(cart.length, 'Cart is empty')
     async function issue(extra: boolean) {

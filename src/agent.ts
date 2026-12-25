@@ -1,3 +1,5 @@
+import { requestPolicy } from './policy'
+import { rememberSafety, tighten } from './commerce'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { outputs, type Tool } from './tools'
@@ -19,13 +21,23 @@ type Action = {
 }
 const yes = /^(yes|yes please|yes confirm|confirm|confirm order|place it|yes place it)[.! ]*$/i
 function selected(cart: Cart, text: string) {
-  const named = cart.items.filter((i) =>
-    i.name
-      .toLowerCase()
-      .split(/\s+/)
-      .some((word) => word.length > 2 && text.includes(word)),
-  )
-  return named.length === 1 ? named[0] : cart.items.length === 1 ? cart.items[0] : undefined
+  const target = text
+    .replace(/^(?:please )?(?:remove|delete|double|swap|replace)\s*/, '')
+    .split(/\b(?:for|with|but|and|instead)\b/)[0]
+    .replace(/\b(the|my|please|from|cart)\b/g, '')
+    .replace(/[.!?,]/g, '')
+    .trim()
+  if (
+    /^(?:remove|delete|double|swap|replace)\b/.test(text) &&
+    target &&
+    !/^(it|that|this|that one|quantity|portion)$/.test(target)
+  ) {
+    const found = cart.items.filter((d) =>
+      (' ' + d.name.toLowerCase().replace(/[()]/g, ' ') + ' ').includes(' ' + target + ' '),
+    )
+    return found.length === 1 ? found[0] : undefined
+  }
+  return cart.items.length === 1 ? cart.items[0] : undefined
 }
 export async function chat(owner: string, token: string, action: Action, emit: Emit) {
   const base = process.env.APP_ORIGIN
@@ -68,6 +80,8 @@ export async function chat(owner: string, token: string, action: Action, emit: E
     const text = action.message
       .trim()
       .toLowerCase()
+      .replaceAll('’', "'")
+      .replace(/\s+/g, ' ')
       .replace(/^(haan|han|haan ji|haan karo)[.! ]*$/, 'yes')
       .replace(/^(nahi|nahin|mat karo)[.! ]*$/, 'no')
       .replace(
@@ -90,7 +104,7 @@ export async function chat(owner: string, token: string, action: Action, emit: E
       .replace(/\b(dikhao|batao|suggest karo)\b/g, 'show')
       .replace(/\b(mangao|mangwa do|order karo|order kar do)\b/g, 'order')
       .replace(
-        /^(?:mujhe |mere liye )?(ek|do|teen|chaar) /,
+        /^(?:mujhe |mere liye )?(ek|do|teen|chaar) (?!not\b)/,
         (_, n: string) => ['', 'ek', 'do', 'teen', 'chaar'].indexOf(n) + ' ',
       )
       .replace(/\b(jaldi|fatafat)\b/g, 'quick')
@@ -125,6 +139,16 @@ export async function chat(owner: string, token: string, action: Action, emit: E
       return send('Your simulated order is placed. I’ll track it here.')
     }
     await pool().query("UPDATE accounts SET context=context-'pending' WHERE id=$1", [owner])
+    const intent = requestPolicy(text)
+    if (intent.stop) return send('Nothing placed. Your cart is still here.')
+    if (intent.unclearAllergy)
+      return send(
+        'Which ingredient should I exclude? Please save it in Preferences before ordering.',
+      )
+    if ((intent.f.max_price ?? 1) <= 0 || (intent.f.max_eta ?? 1) <= 0)
+      return send('What positive budget and delivery time should I use?')
+    const savedLimits = await rememberSafety(owner, intent.f)
+    const hard = tighten(savedLimits, intent.f)
     if (/^(no|stop|no thanks|never mind|nevermind)[.! ]*$/.test(text))
       return send('Nothing placed. Your cart is still here.')
     if (/^cancel\b/.test(text) && !/^cancel (my |the )?order[.! ]*$/.test(text))
@@ -145,13 +169,14 @@ export async function chat(owner: string, token: string, action: Action, emit: E
     const edit = async (args: Record<string, unknown>) => {
       const next = await call('add_to_cart', {
         ...args,
+        constraints: tighten(hard, (args.constraints ?? {}) as Filters),
         expected_revision: action.revision ?? cart.revision,
       })
       emit('cart', next)
       if (next.items.length) return await preview()
       send('Your cart is empty.')
     }
-    if (/\b(my usual|order again|same as last time|reorder)\b/.test(text)) {
+    if (!intent.browse && /\b(my usual|order again|same as last time|reorder)\b/.test(text)) {
       const recent = (
         await pool().query(
           'SELECT snapshot FROM orders WHERE owner=$1 AND NOT cancelled ORDER BY placed DESC LIMIT 1',
@@ -196,8 +221,11 @@ export async function chat(owner: string, token: string, action: Action, emit: E
         constraints,
       })
     }
-    if (/^(checkout|preview|review|cart|show (my )?cart|place order|order now)/.test(text))
+    if (/^(checkout|preview|review|cart|show (my )?cart|place order|order now)/.test(text)) {
+      if (cart.total > (hard.max_price ?? Infinity) || cart.eta > (hard.max_eta ?? Infinity))
+        return send('The cart exceeds your new limits. Which item should I change?')
       return cart.items.length ? await preview() : send('Which meal should I add?')
+    }
     const count = text.match(
       /(?:make (?:it|that)|change (?:it )?to|set (?:it )?to|quantity)\s+(one|two|three|four|five|\d+)/,
     )?.[1]
@@ -207,7 +235,12 @@ export async function chat(owner: string, token: string, action: Action, emit: E
     const item = selected(cart, text)
     if (/^(change|adjust|edit)( my| the)? (cart|order|quantity|it)$/.test(text))
       return send('Which dish should I change?')
-    if (count || /^(remove|delete|double|make it\b)/.test(text)) {
+    if (
+      /^(?:can you |please )?(?:remove|delete|double)\b/.test(text) &&
+      !/^(?:remove|delete|double)\b/.test(text)
+    )
+      return send('Which dish should I change?')
+    if (!intent.browse && (count || /^(remove|delete|double|make it\b)/.test(text))) {
       if (!item)
         return send(cart.items.length ? 'Which dish should I change?' : 'Which dish should I add?')
       if (!count && !/^(remove|delete|double)/.test(text))
@@ -224,7 +257,7 @@ export async function chat(owner: string, token: string, action: Action, emit: E
       )
     )
       return send('Which dish or cuisine are you in the mood for?')
-    const swap = /\b(swap|replace|instead|less spicy|milder)\b/.test(text)
+    const swap = !intent.browse && /\b(swap|replace|instead|less spicy|milder)\b/.test(text)
     if (/\b(cheaper|faster|change|swap|replace)\b/.test(text) && cart.items.length > 1 && !item)
       return send('Which dish should I change?')
     if (swap && !item) return send('Which dish should I replace?')
@@ -282,29 +315,11 @@ export async function chat(owner: string, token: string, action: Action, emit: E
       return send('Which dish or cuisine should I search for?')
     if (named || from) f.query = from ?? named
     if (cuisine && !named) f.cuisine = cuisine
-    const number = swap ? item!.quantity : (portions ?? requested ?? 1)
-    const budget = text.match(
-      /(?:under|below|within|budget(?: of)?|up to|less than|max)\s*(?:rs\.?|₹|inr)?\s*([\d,]+(?:\.\d+)?)/i,
-    )
-    const eta = text.match(/(\d+)\s*(?:min|minute)/)
-    if (budget && !/^\s*min/.test(text.slice((budget.index ?? 0) + budget[0].length)))
-      f.max_price =
-        Number(budget[1].replaceAll(',', '')) - (/^(under|below|less)/.test(budget[0]) ? 0.01 : 0)
-    if (eta) f.max_eta = Number(eta[1])
-    if (/\bjain\b/.test(text)) f.diet = 'jain'
-    else if (/\beggetarian\b/.test(text)) f.diet = 'eggetarian'
-    else if (/\bveg(etarian)?\b/.test(text) && !/non[- ]?veg/.test(text)) f.veg = true
-    const avoid = [
-      ...Array.from(
-        text.matchAll(
-          /(?:no |without |allergic to |avoid |free of )([a-z-]+)(?:,? (?:or|and) ([a-z-]+))/g,
-        ),
-        (m) => [m[0], m[2]],
-      ),
-
-      ...text.matchAll(/(?:no |without |allergic to |avoid |free of )([a-z-]+)|([a-z]+)[- ]free/g),
-    ].map((m) => m[1] || m[2])
-    f.allergens = [...new Set([...(f.allergens ?? []), ...avoid])]
+    const number = swap ? item!.quantity : (portions ?? 1)
+    if (!Number.isInteger(number) || number < 1 || number > 99)
+      return send('How many portions would you like, from 1 to 99?')
+    Object.assign(f, tighten(hard, f))
+    if (!intent.f.max_price && !savedLimits.max_price && f.max_price === 1e6) delete f.max_price
     if (/less spicy|milder|not spicy|mild/.test(text)) {
       delete f.min_spice
       f.max_spice = item ? Math.max(0, item.spice - 1) : 1
@@ -334,7 +349,7 @@ export async function chat(owner: string, token: string, action: Action, emit: E
         text,
       ) &&
       (!label || label === 'any') &&
-      !f.max_price &&
+      !intent.f.max_price &&
       !swap
     )
       return send('Which dish or cuisine should I look for?')
@@ -442,7 +457,7 @@ export async function chat(owner: string, token: string, action: Action, emit: E
     }
     if (
       !swap &&
-      (/\bshow\b/.test(text) ||
+      (intent.browse ||
         /^(list|find|suggest|recommend|what|which|browse)/.test(text) ||
         (mode === 'find' && !/\border\b/.test(text)))
     ) {
@@ -459,7 +474,15 @@ export async function chat(owner: string, token: string, action: Action, emit: E
         ],
       )
       emit('options', affordable.slice(0, 4))
-      return send('Which of these would you like?')
+      return send(
+        affordable
+          .slice(0, 4)
+          .map(
+            (d, i) =>
+              i + 1 + '. ' + d.name + ' ₹' + (number * d.price).toFixed(2) + ' · ' + d.eta + ' min',
+          )
+          .join(' / ') + '. Which of these would you like?',
+      )
     }
     const constraints: Filters = f
     await edit({
