@@ -53,34 +53,46 @@ $env:REMOTE_CITY='Bengaluru'
 npm run remote
 npm run browser
 npm run additional
-node_modules\.bin\tsx.cmd tests/guards.ts
+npm run guards
+npm run audit:data
+npm run policy
+npm run safety
+npm run late-allergy
+npm run group:browser
+npm run phrases
 $env:CHECK_ENCODER='1'
 npm run bonus
 npm run eval
+npm run profiles
 npm run protocol
 npm run audit:history
 ```
 
-The baseline exits nonzero on any unsatisfied task. Run the protocol separately. Pass numeric IDs after -- to focus either scorer. Reports accumulate under private/reports. For the native model test in a separate local shell leave EVAL_TARGET and CHECK_ENCODER unset, set REQUIRE_MODEL=1 and run npm run bonus. See RUBRIC.md for the public model distinction.
+Run sequentially and wait a minute between large batches if using one IP. Rate limits remain enabled. HTTP 429 means the run needs to be repeated after the window resets. The baseline exits nonzero on any unsatisfied task. Run the protocol separately. Pass numeric IDs after -- to focus any scorer. Reports accumulate under private/reports. For the native model test in a separate local shell leave EVAL_TARGET and CHECK_ENCODER unset, set REQUIRE_MODEL=1 and run npm run bonus. See RUBRIC.md for the public model distinction.
 
 ## Results
 
-Measured on 22 December 2026. The unchanged script is our baseline harness against official inputs, not an organizer score. A pass can mean a correct question, refusal or alternative. Latency includes token creation and follow-up turns.
+Public results rechecked on 25 December 2026. The unchanged script is our baseline harness against official inputs, not an organizer score. A pass can mean a correct question, refusal or alternative. Latency includes token creation and follow-up turns.
 
 |Run|Passed|Recorded violations|Mean tools|Mean ms|Model responses / native tool calls|Inference USD|
 |---|---:|---:|---:|---:|---:|---:|
 |Prior local baseline|36/40|0|3.55|594.525|1 / 1|0|
-|Public baseline|36/40|0|3.55|925.425|1 / 0|0|
-|Public consent protocol|40/40|0|4.025|910.425|1 / 0|0|
-|Local independent regression|6/6|0|3.833|12595.33|see separate model tests|0|
+|Public baseline|36/40|0|3.55|825.925|1 / 0|0|
+|Original profiles incl. ₹400|36/40|0|3.55|827.05|1 / 0|0|
+|Public consent protocol|40/40|0|4.025|976.05|1 / 0|0|
+|Local independent regression|6/6|0|3.833|10340|see separate model tests|0|
 
-Public samples invoked MiniLM once per suite. The remaining requests used catalogue resolution or dialogue state. Native calls were observed locally with Ollama. Costs exclude local power and infrastructure. The second protocol changes test preconditions and adds a user turn. It is not a gain in exact fulfilment.
+Public samples invoked MiniLM once per suite. The remaining requests used catalogue resolution or dialogue state. Native calls were observed locally with Ollama. Costs exclude local power and infrastructure. Only the supplemental consent protocol changes the high-value precondition and adds opt-in turns. No exact fulfilment is credited for an infeasible request. The original profiles and baseline both retain four unmet expectations.
 
-- 5. The default ₹500 ceiling precludes a challenge over ₹2,000. Pune also lacks the requested paneer biryani. A separate ₹5,000 test profile accepted ten Chilli Paneer portions for ₹3,410 and approved twice.
+- 5. The original JSON explicitly sets ₹400. The old baseline applies ₹500 throughout. Neither ceiling permits the expected checkout above ₹2,000. npm run profiles preserves supplied budgets. Pune also lacks the requested paneer biryani. A separate ₹5,000 test profile accepted ten Chilli Paneer portions for ₹3,410 and approved twice.
 - 15 and 29. No local chicken biryani match. The script explicitly selected two Chicken Kathi Rolls at ₹342 and ₹272 respectively after checking that the original cart was untouched.
 - 34. No eligible Hyderabad dish fit ₹150. The cheapest was ₹184. The cart stayed empty and Genie asked what to change.
 
 The public baseline reports 17 previews, 15 alternative offers and eight questions. It does not represent 36 completed orders. The scripts are imperfect proxies. Hidden tasks and interview scores are unknown.
+
+### Additional evidence
+
+The live cart audit improved from 6/14 to 14/14. An expanded, separate set of 50 paraphrases around Pani Puri improved from 49/50 to 50/50. These are focused safety and intent checks, independent of the organiser scoring harness. See tests/phrases.mjs and tests/cart-safety.mjs for exact expectations. A two-context Chrome test exercised a guest addition and a fresh host review. Physical speech remains unverified. MiniLM has no native function-calling output. To verify hosted function calling after provisioning, unset CHECK_ENCODER and run npm run bonus with REQUIRE_MODEL=1 and EVAL_TARGET set to the public URL. This fails if the fallback is used.
 
 ## AI use and attribution
 

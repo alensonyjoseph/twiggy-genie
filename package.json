@@ -22,7 +22,12 @@
     "bonus": "tsx tests/bonus.ts",
     "profiles": "tsx scripts/protocol.ts",
     "safety": "node tests/cart-safety.mjs",
-    "guards": "tsx tests/guards.ts"
+    "guards": "tsx tests/guards.ts",
+    "group:browser": "tsx tests/group-browser.ts",
+    "policy": "tsx tests/policy.ts",
+    "phrases": "node tests/phrases.mjs",
+    "late-allergy": "node tests/late-allergy.mjs",
+    "audit:data": "tsx scripts/audit-data.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3",

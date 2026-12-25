@@ -6,4 +6,4 @@ It supports Hinglish edits, semantic suggestions, shared cart links and live sim
 
 Live app https://twiggy-genie-alen.vercel.app
 
-Add the public GitHub URL only after reviewing and publishing the source. Confirm both links in a signed-out browser. Check the actual dashboard deadline before locking the entry. Complete the one-attempt walkthrough personally.
+Use the repository URL after publication. Verify the live app and the public source while signed out. Submit personally. The walkthrough is also required.

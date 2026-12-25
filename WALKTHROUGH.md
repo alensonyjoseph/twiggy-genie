@@ -22,7 +22,13 @@ Explain the boundary honestly. A third-party client must ask its user for confir
 
 The first native-model test failed even though a cart could look right. The model sent empty strings in optional filters. Validation rejected its proposal. The fix removed blank optional values before validation. tests/agent.ts now asserts usage.toolCall alongside totals, edit, swap and placement. In tests/bonus.ts REQUIRE_MODEL=1 also requires real native tool proposals on two unfamiliar prompts.
 
-A second failure was a measurement problem. A scorer gave everyone ₹500 then expected a challenge above ₹2,000. Changing the test profile alone cannot create a missing menu item. Keep the baseline and run scripts/protocol.ts separately. It asks for consent to a different item and tests a feasible high-value profile. In another city nothing eligible fits the request. A safe stop is not a completed order.
+A second failure was a measurement problem. The source profile said ₹400, and our original importer removed the budget before the scorer applied ₹500 to everyone. Neither ceiling allows a challenge above ₹2,000. scripts/official.ts now preserves the original field. npm run profiles applies the default only when the source omits a budget. Changing the test profile alone cannot create a missing menu item. Keep the baseline and run scripts/protocol.ts separately. It asks for consent to a different item and tests a feasible high-value profile. In another city nothing eligible fits the request. A safe stop is not a completed order.
+
+### Demonstrate a genuine failure and fix
+
+Open tests/cart-safety.mjs and src/policy.ts. In a fresh veg Bengaluru account without a saved allergy, “Order Pani Puri, I have a gluten allergy” used to add ₹92 of food. The profile guard worked but the language parser missed the restriction. The new policy extracts the allergy before any mutation. Try “Order Pani Puri” in a different fresh account and then “I cannot eat gluten”. The earlier approval can no longer authorize checkout. tests/late-allergy.mjs also checks this through the direct API.
+
+“Do not order Pani Puri” exposed an English/Hinglish ambiguity. The original parser converted the first word to two portions before classifying the request. A first patch fixed negation but a new test found that “Do you have Pani Puri?” still added food. The revised parser identifies questions and negations first. Hindi counts apply only after that decision. Explain how to reproduce both failures and why testing the same 13 request texts in several cities missed them.
 
 ## Minutes 17–20 · Limits and ownership
 

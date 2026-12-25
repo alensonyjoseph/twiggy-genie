@@ -1,6 +1,6 @@
-# Round 2 evidence · 22 December 2026
+# Round 2 evidence · 25 December 2026
 
-Runtime commit f246bb4, https://twiggy-genie-alen.vercel.app. Follow README for target variables. PASS applies only to the stated checks. The baseline and secondary protocol are entrant-written harnesses. No points are self-awarded.
+Runtime commit 467a0a0, https://twiggy-genie-alen.vercel.app. Follow README for target variables. PASS applies only to the stated checks. The baseline and secondary protocol are entrant-written harnesses. No points are self-awarded.
 
 |Requirement|Weight|Result|Executable evidence|
 |---|---:|---|---|
@@ -13,18 +13,27 @@ Runtime commit f246bb4, https://twiggy-genie-alen.vercel.app. Follow README for 
 |M6 Reproducibility|10|PASS|Both HTTP harnesses processed 40 official intents, recording metrics and outcome traces. See README and evidence.json.|
 |Unchanged sample gate|included|FAIL|npm run eval failed IDs 5, 15, 29, 34. No exact match was invented. npm run protocol passed 40 handling checks with three accepted replacements and one safe stop.|
 |Engineering build and release checks|10|PASS|npm ci on clean archive, npm run build, TypeScript, production deployment, npm run audit:history and fresh Chrome context. Local clean build at 49c6a04, final app built by Vercel at f246bb4.|
-|Public GitHub and sustained uptime|included|UNVERIFIED|No public repository authorized. Commit history currently spans 21 and 22 Dec. Five distinct days are not established. Future uptime through 31 Jan requires monitoring.|
+|Public GitHub and sustained uptime|included|UNVERIFIED|No public repository authorized. Commit history includes 21, 22 and 25 Dec. Five distinct days are not established. Future uptime through 31 Jan requires monitoring.|
 |G1 streaming and tool trace|additional|PASS|npm run browser plus streamed event traces in both scorers. NDJSON tool and response events, no generative token streaming.|
 |G2 preferences|additional|PASS|npm run browser tested My usual after login and declined it before placement.|
 |G3 tracking|additional|PASS|npm run browser observed PLACED, ACCEPTED, PREPARING, OUT FOR DELIVERY and DELIVERED.|
 |Hinglish|bonus up to 30 combined|PASS|npm run bonus tested spice, exclusions, changes, refusal and confirmation in transliterated phrases. Not general Hindi coverage.|
 |India-time suggestions|bonus|PASS|npm run browser checked contextual prompt visibility. npm run bonus requested lunch and checked suggestions without placement. Other time bands were not individually clock-tested.|
-|Shared ordering|bonus|PASS|npm run bonus tested two accounts, one concurrent winning addition, invalid dish, no guest checkout, stale quote invalidation and host checkout via the public API.|
+|Shared ordering|bonus|PASS|npm run bonus tested two accounts, one concurrent winning addition, invalid dish, no guest checkout, stale quote invalidation and host checkout via the public API. npm run group:browser also verified independent Chrome contexts and host re-review.|
 |Voice controls and fallback|bonus|PASS|npm run browser verified editable unsent text, speech readback via mock browser adapters and typing with no recognition API.|
 |Physical voice input and output|bonus|UNVERIFIED|Test on a speech-capable phone with mic permission and audible output. Never dictate confidential data.|
 
 ## Evidence and corrections
 
-Private local logs are intentionally untracked. The final public run used base6.log, proto6.log, mcp6.log, supp6.log, sem6.log, gates6.log and ui7.log. The extended UI test exposed an early Save before cities loaded. Saving now waits for the city list. An earlier browser mock also failed on a transpiler helper. Executing the mock in the page realm fixed the harness. The race test originally expected a revision conflict on an already emptied cart. It now checks one success and the specific empty-cart rejection, plus a separate cross-user test with equal carts. Local regression and Llama evidence are in reg5.log and ollama5.log. A previous gateway request returned 403 requiring a card. No billing activation was made.
+Private local logs are intentionally untracked. The December 25 public runs use private/251*.log and private/252*.log. A simultaneous batch triggered HTTP 429 at the evaluation token endpoint. That failed run remains in the private reports. We kept the production limits intact and ran the suites in smaller batches. Only complete runs are reported as task scores. The extended UI test exposed an early Save before cities loaded. Saving now waits for the city list. An earlier browser mock also failed on a transpiler helper. Executing the mock in the page realm fixed the harness. The race test originally expected a revision conflict on an already emptied cart. It now checks one success and the specific empty-cart rejection, plus a separate cross-user test with equal carts. Local regression evidence is in p25reg.log. The earlier native Llama paraphrases are in ollama5.log. A previous gateway request returned 403 requiring a card. No billing activation was made.
 
-Check both links and any organizer clarifications before submitting. The dashboard says 27 Dec but the supplied rules text says 26 Dec, both 23:59 IST. Use the earlier cutoff unless clarified.
+### Expanded fixtures and audit scope
+
+- PASS · npm run audit:data verifies all three JSON hashes, sizes, supplied profile conflict and catalogue feasibility.
+- PASS · npm run policy checks 144 individual parser expectations. These are unit tests.
+- PASS · npm run safety improved from 6/14 to 14/14 live cart-state checks. No checkout is allowed in these tests.
+- PASS · npm run phrases improved from 49/50 to 50/50. Ten variants each cover allergy declarations, budget limits, browsing, negation and ordering for one known Bengaluru dish.
+- PASS · npm run late-allergy verifies that a restriction stated after preview blocks the old capability and subsequent additions while still allowing removal.
+- UNVERIFIED · Hidden tasks, human consent in third-party clients, physical microphone operation, native function calling on the hosted deployment and continued availability after the last check. A pass on finite examples does not establish universal language understanding.
+
+The raw sample files and per-turn reports remain private. No hidden evaluation or judge score is claimed.
