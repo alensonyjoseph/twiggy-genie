@@ -1,4 +1,4 @@
-import { catalogue, matches } from './catalogue'
+import { catalogue, matches as satisfiesFilters } from './catalogue'
 import { tx } from './db'
 import { requestPolicy } from './policy'
 import { rememberSafety, tighten } from './commerce'
@@ -494,7 +494,7 @@ export async function chat(owner: string, token: string, action: Action, emit: E
         // Diagnostic only. Return a scalar floor, never an over-budget dish or approval.
         const floor = await tx(async (db) => {
           const prices = (await catalogue(db, profile))
-            .filter((d) => matches(d, profile, { ...safe, max_price: profile.budget }))
+            .filter((d) => satisfiesFilters(d, profile, { ...safe, max_price: profile.budget }))
             .map((d) => d.price * number)
           return prices.length ? Math.min(...prices) : undefined
         })
