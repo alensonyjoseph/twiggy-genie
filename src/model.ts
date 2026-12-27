@@ -24,10 +24,10 @@ export async function interpret(text: string, owner: string) {
 }
 async function propose(text: string, owner: string) {
   const endpoint = process.env.VERCEL ? 'https://openrouter.ai/api/v1' : process.env.MODEL_URL
-  const model = process.env.VERCEL ? 'scaledown/toolcall:free' : process.env.MODEL_NAME
+  const model = process.env.VERCEL ? 'liquid/lfm-3-1.7b:free' : process.env.MODEL_NAME
   requireThat(endpoint && model, 'Configure a tool-calling model')
   const local = ['127.0.0.1', 'localhost'].includes(new URL(endpoint).hostname)
-  const free = endpoint === 'https://openrouter.ai/api/v1' && model === 'scaledown/toolcall:free'
+  const free = endpoint === 'https://openrouter.ai/api/v1' && model === 'liquid/lfm-3-1.7b:free'
   requireThat(
     (local && !process.env.VERCEL) || free,
     'Only a local or verified free model is allowed',
@@ -47,7 +47,9 @@ async function propose(text: string, owner: string) {
       entry &&
         Number(entry.pricing?.request ?? 0) === 0 &&
         ['prompt', 'completion'].every((field) => ['0', 0].includes(entry.pricing?.[field])) &&
-        !entry.pricing.varies_by_provider,
+        !entry.pricing.varies_by_provider &&
+        entry.supported_parameters?.includes('tools') &&
+        Object.values(entry.pricing).every((p) => Number(p) === 0),
       'Free model unavailable',
       503,
     )
@@ -64,7 +66,7 @@ async function propose(text: string, owner: string) {
     body: JSON.stringify({
       model,
       ...(free
-        ? { provider: { max_price: { prompt: 0, completion: 0 }, require_parameters: true } }
+        ? { max_tokens: 200, temperature: 0, tool_choice: 'required', provider: { max_price: { prompt: 0, completion: 0 }, require_parameters: true } }
         : { temperature: 0, max_tokens: 220 }),
       messages: [
         {

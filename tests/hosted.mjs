@@ -18,7 +18,7 @@ for (const [i,message] of [
   const tools = events.filter(x=>x.event==='tool').map(x=>x.data)
   console.log(i+1,row.usage,tools,row.options?.length)
   assert.equal(row.usage?.toolCall,true)
-  assert.equal(row.usage.model,'scaledown/toolcall:free')
+  assert.equal(row.usage.model,'liquid/lfm-3-1.7b:free')
   assert(tools.includes('search_restaurants') && !tools.includes('place_order'))
   assert(row.options?.length && !row.confirm && !row.order)
   for (const d of row.options) {
