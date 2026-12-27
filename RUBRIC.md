@@ -1,6 +1,6 @@
 # Round 2 evidence · 27 December 2026
 
-Runtime commit cf59724, https://twiggy-genie-alen.vercel.app. Follow README for target variables. PASS applies only to the stated checks. The baseline and secondary protocol are entrant-written harnesses. No points are self-awarded.
+Runtime commit 70c582d, https://twiggy-genie-alen.vercel.app. Follow README for target variables. PASS applies only to the stated checks. The baseline and secondary protocol are entrant-written harnesses. No points are self-awarded.
 
 |Requirement|Weight|Result|Executable evidence|
 |---|---:|---|---|
@@ -8,7 +8,7 @@ Runtime commit cf59724, https://twiggy-genie-alen.vercel.app. Follow README for 
 |M2 Commerce and lifecycle|15|PASS|npm run additional checked price tampering, official IDs and all closed stores. npm run browser saw ₹92 → ₹184 and all five SSE stages. npm run journey separately tests ETA, rating, changing prices and closure in a local test DB.|
 |M3 Remote MCP|20|PASS|npm run remote discovered and invoked all eight tools using the independent official SDK client with fresh eval tokens. Replays and cross-user tracking rejected. npm run journey covers expiry locally.|
 |M4 Conversation and confirmation|20|PASS|npm run browser, npm run bonus and npm run protocol. Live quantity edit, clarify, remembered order, substitute selection, decline and second approval. Local tests/agent.ts also verified a milder swap.|
-|M4 Hosted native tool-calling LLM|included|UNVERIFIED|Hosted MiniLM performed semantic routing. Native model tool calls passed two local paraphrases with REQUIRE_MODEL=1. No public native tool response observed. Recheck with REQUIRE_MODEL=1 against the deployment after key setup.|
+|M4 Hosted native tool-calling LLM|included|PASS|The unchanged baseline returned 36/40, zero recorded violations, 3.925 mean tools, 888.975 ms mean latency and one valid native call at USD 0. In a separate strict test the first run emitted two native proposals but no options on turn two. Cause unresolved. On retry hosted native calls passed two consecutive requests on one fresh account. The first asked for spicy train food within ₹365 and the second asked for mild food within ₹315. Both excluded peanuts. Each response contained a validated native search proposal, an executed search and checked vegetarian results. These were two explicit turns, not evidence of unlimited conversational memory. Run node tests/hosted.mjs with REQUIRE_MODEL=1 and EVAL_TARGET set to the live app.|
 |M5 Deterministic guardrails|15|PASS|tsx tests/guards.ts on public URL checked diet, allergen, cart budget, owner, double placement and cancellation. npm run additional checked eight long untrusted descriptions, closed stores and high-value cases. npm run bonus rejected duplicate guest additions and stale approvals.|
 |M6 Reproducibility|10|PASS|Both HTTP harnesses processed 40 official intents, recording metrics and outcome traces. See README and evidence.json.|
 |Unchanged sample gate|included|FAIL|npm run eval failed IDs 5, 15, 29, 34. No exact match was invented. npm run protocol passed 40 handling checks with three accepted replacements and one safe stop.|
@@ -35,12 +35,12 @@ Private local logs are intentionally untracked. The December 25 public runs use 
 - PASS · npm run safety improved from 6/14 to 14/14 live cart-state checks. No checkout is allowed in these tests.
 - PASS · npm run phrases improved from 49/50 to 50/50. Ten variants each cover allergy declarations, budget limits, browsing, negation and ordering for one known Bengaluru dish.
 - PASS · npm run late-allergy verifies that a restriction stated after preview blocks the old capability and subsequent additions while still allowing removal.
-- UNVERIFIED · Hidden tasks, human consent in third-party clients, physical microphone operation, native function calling on the hosted deployment and continued availability after the last check. A pass on finite examples does not establish universal language understanding.
+- UNVERIFIED · Hidden tasks, human consent in third-party clients, physical microphone operation, continued availability after the last check. A pass on finite examples does not establish universal language understanding.
 
 The raw sample files and per-turn reports remain private. No hidden evaluation or judge score is claimed.
 
 ## December 27 release
 
-The first production batch ran on 8673ee8. It passed 14 cart probes, 50 wording variants, two-session group ordering, live guards, late exclusions, and local native-model journey. The consent scenario scored 39/40. Applying the same limit to explanatory searches hid the cheapest eligible total on case 34. The first fix (6a5a7b5) failed TypeScript compilation due to a shadowed name. The corrected build cf59724 separated that diagnostic from the ordering path. The rerun uses the same scripts. See evidence.json for individual runs. The native hosted LLM and physical audio remain unverified.
+The first production batch ran on 8673ee8. It passed 14 cart probes, 50 wording variants, two-session group ordering, live guards, late exclusions, and local native-model journey. The consent scenario scored 39/40. Applying the same limit to explanatory searches hid the cheapest eligible total on case 34. The first fix (6a5a7b5) failed TypeScript compilation due to a shadowed name. The corrected build cf59724 separated that diagnostic from the ordering path. The rerun uses the same scripts. See evidence.json for individual runs. Hosted inference was subsequently verified. Physical audio remains unverified.
 
 Reproduce the two conflict scenarios with EVAL_TARGET set as in README and run node tests/conflict.mjs. At ₹150 the app must preserve the original line and reject its old approval. In the separate ₹500 scenario the offered choice must support an explicitly selected safe swap. Tests use synthetic users and the official catalogue.

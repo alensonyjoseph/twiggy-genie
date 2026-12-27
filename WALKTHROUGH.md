@@ -1,3 +1,9 @@
+## Hosted model update
+
+The unchanged baseline returned 36/40, zero recorded violations, 3.925 mean tools, 888.975 ms mean latency and one valid native call at USD 0. In a separate strict test the first run emitted two native proposals but no options on turn two. Cause unresolved. On retry hosted native calls passed two consecutive requests on one fresh account. The first asked for spicy train food within ₹365 and the second asked for mild food within ₹315. Both excluded peanuts. Each response contained a validated native search proposal, an executed search and checked vegetarian results. These were two explicit turns, not evidence of unlimited conversational memory. Run node tests/hosted.mjs with REQUIRE_MODEL=1 and EVAL_TARGET set to the live app.
+
+The first native shortlist request wrongly reached preview because our browse vocabulary omitted shortlist. We kept the failing input and fixed src/policy.ts to recognise shortlist and compare before cart edits. No checkout occurred. Trace src/model.ts → propose → validated proposal → src/agent.ts → search_restaurants. Liquid can suggest only spice bounds, price, ETA and allergens through the advertised schema. A 200-token cap previously cut off its response. A fallback still gave food options, so checking the UI alone missed the failure. The strict test insists on toolCall=true and a separate tool event. Never confuse a model proposal with permission to buy.
+
 # Final practical · rehearse before the interview
 
 **One sentence.** Changing your mind changes what the server will authorize, even if another assistant still holds an earlier checkout ID.

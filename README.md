@@ -6,7 +6,13 @@ India AI Open · AI Engineer Build · simulated food ordering
 - MCP https://twiggy-genie-alen.vercel.app/mcp
 - [Design](ARCHITECTURE.md) · [Tests and limitations](RUBRIC.md) · [Walkthrough](WALKTHROUGH.md)
 
-## Live release · 27 December · cf59724
+## Hosted release · 27 December · 70c582d
+
+The unchanged baseline returned 36/40, zero recorded violations, 3.925 mean tools, 888.975 ms mean latency and one valid native call at USD 0. In a separate strict test the first run emitted two native proposals but no options on turn two. Cause unresolved. On retry hosted native calls passed two consecutive requests on one fresh account. The first asked for spicy train food within ₹365 and the second asked for mild food within ₹315. Both excluded peanuts. Each response contained a validated native search proposal, an executed search and checked vegetarian results. These were two explicit turns, not evidence of unlimited conversational memory. Run node tests/hosted.mjs with REQUIRE_MODEL=1 and EVAL_TARGET set to the live app.
+
+AI-assisted troubleshooting identified a provider timeout and a 200-token response with no function call. The final free route checks pricing before use, caps output at 1,800 tokens and limits proposals to five filters. Fallback remains active during outages or quota exhaustion.
+
+## Earlier live evaluation · cf59724
 
 Try a fresh Bengaluru vegetarian account with peanut excluded. Order Pani Puri, then type “Make it two, keep it under ₹150, and actually I am allergic to gluten.” The original line stays visible for removal. Check the revised exclusions, budget and review warning. The previous approval is invalid even through a different client. See WALKTHROUGH.md for a second scenario with a feasible replacement.
 
@@ -16,7 +22,7 @@ Try a fresh Bengaluru vegetarian account with peanut excluded. Order Pani Puri, 
 |Original profiles|36/40|0|3.925|828.425|1264|1 / 0|0|
 |Consent protocol|40/40|0|4.5|984.825|2450|1 / 0|0|
 
-The first two runs miss 5, 15, 29 and 34. The last run tests handling with a feasible high-value profile, three explicit substitute choices and one safe stop. It does not show 40 exact orders. Hosted semantic retrieval uses MiniLM. Native generative tool calling was verified locally only. Cost is recorded inference spend. See evidence.json for the earlier 39/40 regression and RUBRIC.md for the fix.
+The first two runs miss 5, 15, 29 and 34. The last run tests handling with a feasible high-value profile, three explicit substitute choices and one safe stop. It does not show 40 exact orders. Hosted semantic retrieval uses MiniLM. At that point native calls had only passed locally. Cost is recorded inference spend. See evidence.json for the earlier 39/40 regression and RUBRIC.md for the fix.
 
 AI assistance on 27 December included implementing cart limits, swap handling and the diagnostic price floor, writing tests, running deployment checks and drafting documentation. The entrant is responsible for review and explanation.
 
@@ -40,7 +46,7 @@ npm run start:local
 
 The local bootstrap generates private/test.env and .env.local on first run. It starts PostgreSQL on loopback port 55188 with separate twiggy_test and twiggy_official databases. Repeat the db command after a restart. Seed once. Open http://127.0.0.1:3189. For another platform create an empty PostgreSQL database, copy .env.example to .env.local, fill DATABASE_URL and use npm run db without --local. Keep APP_ORIGIN identical to the URL used by the browser. For development run node scripts/encoder.mjs before npm run dev. The build automatically downloads and verifies the encoder and vocabulary. For offline builds pre-stage them under encoder/ as specified by scripts/encoder.mjs.
 
-Ollama on loopback provides native tool calls for free-form queries. Install it and run `ollama pull llama3.1:8b-instruct-q4_K_S` before the local model tests. If unavailable the app uses a local quantized sentence encoder. Production supports an optional server-only OPENROUTER_API_KEY for scaledown/toolcall:free, with a zero-price check and no paid route. It limits remote inference to six requests per user per minute and 45 per day across users. Semantic inference is capped at 20 per user per minute. Signup/login each allow 24 per IP per minute and eval tokens 120, with a combined daily limit of 2,000. Do not enter personal or sensitive information in chat.
+Ollama on loopback provides native tool calls for free-form queries. Install it and run `ollama pull llama3.1:8b-instruct-q4_K_S` before the local model tests. If unavailable the app uses a local quantized sentence encoder. Production supports an optional server-only OPENROUTER_API_KEY for liquid/lfm-3-1.7b:free, with a zero-price check and no paid route. It limits remote inference to six requests per user per minute and 45 per day across users. Semantic inference is capped at 20 per user per minute. Signup/login each allow 24 per IP per minute and eval tokens 120, with a combined daily limit of 2,000. Do not enter personal or sensitive information in chat.
 
 ## MCP from a separate client
 

@@ -16,6 +16,7 @@ for (const [i,message] of [
   const events = (await res.text()).trim().split('\n').map(x=>JSON.parse(x))
   const row = Object.fromEntries(events.map(x=>[x.event,x.data]))
   const tools = events.filter(x=>x.event==='tool').map(x=>x.data)
+  console.log(events.filter(x=>x.event==='reply').map(x=>x.data).join(''))
   console.log(i+1,row.usage,tools,row.options?.length)
   assert.equal(row.usage?.toolCall,true)
   assert.equal(row.usage.model,'liquid/lfm-3-1.7b:free')

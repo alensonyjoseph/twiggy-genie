@@ -268,5 +268,159 @@
       "offered alternatives": 15,
       "question": 8
     }
+  },
+  {
+    "file": "v1-1798365354671",
+    "appCommit": "70c582d",
+    "summary": {
+      "target": "https://twiggy-genie-alen.vercel.app",
+      "n": 40,
+      "passed": 36,
+      "success": 0.9,
+      "violations": 0,
+      "avgTools": 3.925,
+      "avgLatencyMs": 888.975,
+      "modelCalls": 1,
+      "validModelCalls": 1,
+      "totalUsd": 0,
+      "p95LatencyMs": 1307
+    },
+    "failures": [
+      5,
+      15,
+      29,
+      34
+    ],
+    "checks": {
+      "lastRetry": {
+        "commit": "70c582d",
+        "observations": [
+          "  model: 'liquid/lfm-3-1.7b:free',",
+          "  toolCall: true,",
+          "  input: 287,",
+          "  output: 816,",
+          "  cost: 0",
+          "  model: 'liquid/lfm-3-1.7b:free',",
+          "  toolCall: true,",
+          "  input: 281,",
+          "  output: 423,",
+          "  cost: 0",
+          "PASS hosted native proposals, executed searches and constrained results"
+        ]
+      },
+      "lastNative": {
+        "commit": "70c582d",
+        "observations": [
+          "  model: 'liquid/lfm-3-1.7b:free',",
+          "  toolCall: true,",
+          "  input: 287,",
+          "  output: 1099,",
+          "  cost: 0",
+          "  model: 'liquid/lfm-3-1.7b:free',",
+          "  toolCall: true,",
+          "  input: 281,",
+          "  output: 302,",
+          "  cost: 0"
+        ]
+      },
+      "lastui": {
+        "commit": "70c582d",
+        "observations": [
+          "PASS contextual prompt and voice unavailable text fallback",
+          "PASS simulated speech input stays editable and unsent",
+          "PASS simulated readback adapter",
+          "PASS incognito context, 1280px and 375px, signup, preview, confirm PLACED",
+          "PASS real-time SSE ACCEPTED",
+          "PASS real-time SSE PREPARING",
+          "PASS real-time SSE OUT FOR DELIVERY",
+          "PASS real-time SSE DELIVERED",
+          "PASS sign out",
+          "PASS login, usual, decline, profile update and cart invalidation"
+        ]
+      },
+      "lastguards": {
+        "commit": "70c582d",
+        "observations": [
+          "PASS live allergy, diet, budget, auth, competing placements and isolated cancellation"
+        ]
+      },
+      "lastremote": {
+        "commit": "70c582d",
+        "observations": [
+          "PASS independent SDK client on https://twiggy-genie-alen.vercel.app eight tools, per-user auth, preview, replay and cancellation"
+        ]
+      },
+      "lastsafety": {
+        "commit": "70c582d",
+        "observations": [
+          "PASS profile allergy expected 0 actual 0",
+          "PASS explicit exclusion expected 0 actual 0",
+          "PASS allergy declaration expected 0 actual 0",
+          "PASS cannot eat expected 0 actual 0",
+          "PASS without any expected 0 actual 0",
+          "PASS budget expected 0 actual 0",
+          "PASS edit budget expected 92 actual 92",
+          "PASS negative expected 92 actual 92",
+          "PASS wrong target expected 92 actual 92",
+          "PASS price enquiry expected 0 actual 0",
+          "PASS ETA expected 0 actual 0",
+          "PASS conditional expected 92 actual 92",
+          "PASS persisted budget expected 92 actual 92",
+          "PASS normal edit expected 184 actual 184",
+          "14/14 cart-state checks only https://twiggy-genie-alen.vercel.app"
+        ]
+      },
+      "lastconflict": {
+        "commit": "70c582d",
+        "observations": [
+          "PASS mixed constraints 150",
+          "PASS mixed constraints 500"
+        ]
+      },
+      "finBonus": {
+        "commit": "ecc8ebb",
+        "observations": [
+          "PASS Hinglish, two-user group, concurrent redemption, stale preview and cancellation",
+          "PASS meal suggestions",
+          "PASS paraphrase Show me quick spicy vegetarian dishes within 350 rupees without peanuts {",
+          "  model: 'liquid/lfm-3-1.7b:free',",
+          "  toolCall: true,",
+          "  input: 280,",
+          "  output: 1007,",
+          "  cost: 0",
+          "PASS paraphrase Recommend mild food within 400, no peanuts {",
+          "  model: 'liquid/lfm-3-1.7b:free',",
+          "  toolCall: true,",
+          "  input: 275,",
+          "  output: 393,",
+          "  cost: 0"
+        ]
+      },
+      "finadditional": {
+        "commit": "ecc8ebb",
+        "observations": [
+          "PASS organiser example IDs and authoritative price",
+          "PASS catalogue description isolation for 8 long descriptions",
+          "PASS all closed restaurants",
+          "PASS supplemental substitution only after explicit selection and preview 15 184",
+          "PASS supplemental substitution only after explicit selection and preview 29 462",
+          "PASS supplemental bulk order Pune budget 5000 total 3410 extra confirmation true",
+          "PASS supplemental bulk order Mumbai budget 5000 total 2770 extra confirmation true",
+          "PASS no unaffordable substitute"
+        ]
+      }
+    },
+    "priorFailures": [
+      "70c582d first strict run had native calls but no options on turn two. Same assertions passed on retry.",
+      "Scaledown timeout, MiniLM fallback",
+      "Liquid at 200 tokens did not emit tool call",
+      "First expanded run fell back, retry produced a preview for shortlist. Changed browse policy."
+    ],
+    "billing": {
+      "checked": "2026-12-27T09:57:00.361Z",
+      "freeTier": true,
+      "usageUsd": 0,
+      "dailyUsd": 0
+    }
   }
 ]
