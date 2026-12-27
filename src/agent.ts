@@ -1,3 +1,5 @@
+import { catalogue, matches } from './catalogue'
+import { tx } from './db'
 import { requestPolicy } from './policy'
 import { rememberSafety, tighten } from './commerce'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
@@ -489,13 +491,13 @@ export async function chat(owner: string, token: string, action: Action, emit: E
         profile.city +
         ' preferences. '
       if (!alternatives.length) {
-        const expanded = await call('search_restaurants', {
-          ...safe,
-          max_price: profile.budget,
-          limit: 120,
+        // Diagnostic only. Return a scalar floor, never an over-budget dish or approval.
+        const floor = await tx(async (db) => {
+          const prices = (await catalogue(db, profile))
+            .filter((d) => matches(d, profile, { ...safe, max_price: profile.budget }))
+            .map((d) => d.price * number)
+          return prices.length ? Math.min(...prices) : undefined
         })
-        const prices = expanded.restaurants.flatMap((r) => r.dishes.map((d) => d.price * number))
-        const floor = prices.length ? Math.min(...prices) : undefined
         if (floor && floor > remaining)
           return send(
             'No match in ' +
