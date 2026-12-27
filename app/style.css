@@ -435,3 +435,20 @@ code {
     font-size: 24px;
   }
 }
+
+.proof {
+  background: #eff6ed;
+  color: #194631;
+  padding: 14px;
+  border-radius: 14px;
+  margin: 12px 0;
+  font-size: 14px;
+}
+.proof p {
+  margin: 5px 0;
+  overflow-wrap: anywhere;
+}
+.proof [role='alert'] {
+  color: #932c16;
+  font-weight: 600;
+}

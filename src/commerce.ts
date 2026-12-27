@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { paise } from './catalogue'
+import { compatible, paise } from './catalogue'
 import { isDeepStrictEqual } from 'node:util'
 import { tx, secret, digest, requireThat, type Conn } from './db'
 import { catalogue, matches, quote, type Filters, type Line, type Item } from './catalogue'
@@ -39,8 +39,8 @@ export async function rememberSafety(owner: string, f: Filters) {
     const row = (await db.query('SELECT context FROM accounts WHERE id=$1 FOR UPDATE', [owner]))
       .rows[0]
     const before: Filters = row.context.constraints ?? {}
-    if (!f.allergens?.length && !f.veg && !f.diet) return before
-    const merged = tighten(before, { allergens: f.allergens, veg: f.veg, diet: f.diet })
+    if (!f.allergens?.length && !f.veg && !f.diet && !f.max_price && !f.max_eta) return before
+    const merged = tighten(before, f)
     await db.query('DELETE FROM approvals WHERE owner=$1', [owner])
     await db.query(
       "UPDATE accounts SET context=jsonb_set(context-'pending','{constraints}',$2::jsonb) WHERE id=$1",
@@ -142,7 +142,35 @@ export async function execute<T extends Tool>(owner: string, name: T, raw: unkno
       return { ...result, revision: revision + 1 }
     }
     const snapshot = { ...(await quote(db, p, cart, name === 'view_cart' ? {} : limits)), revision }
-    if (name === 'view_cart') return snapshot
+    if (name === 'view_cart') {
+      const budget = Math.min(p.budget, limits.max_price ?? Infinity)
+      const minutes = (limits.max_eta ?? 1e6) < 1e6 ? limits.max_eta! : null
+      const avoid = [...new Set([...p.allergens, ...(limits.allergens ?? [])])]
+      const conflicts = snapshot.items
+        .filter((i) => !compatible(i, p, limits))
+        .map(
+          (i) =>
+            i.name +
+            ' conflicts with diet or exclusions (' +
+            (i.allergens?.join(', ') || i.kind) +
+            ')',
+        )
+      if (snapshot.total > budget)
+        conflicts.push('Over budget by ₹' + (snapshot.total - budget).toFixed(2))
+      if (minutes !== null && snapshot.eta > minutes)
+        conflicts.push('Beyond ' + minutes + ' minutes')
+      const diet = tighten({ diet: p.diet }, limits).diet!
+      return {
+        ...snapshot,
+        checks: {
+          budget,
+          minutes,
+          avoid,
+          diet: limits.veg && diet !== 'jain' ? 'veg' : diet,
+          conflicts,
+        },
+      }
+    }
     requireThat(cart.length, 'Cart is empty')
     async function issue(extra: boolean) {
       const key = secret()

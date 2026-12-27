@@ -516,7 +516,8 @@ export default function Page() {
                 <span>
                   {d.name}
                   <small>
-                    {d.restaurant_name} · {d.eta} min · {prices(d.price)}
+                    {d.restaurant_name} · {d.eta} min · {prices(d.price)} each · {d.kind} ·{' '}
+                    {d.allergens?.join(', ') || 'No allergens listed'}
                   </small>
                 </span>
                 <Plus size={16} />
@@ -632,6 +633,32 @@ export default function Page() {
                   {d.name} · {prices(d.price)} · {d.allergens?.join(', ') || 'Check allergens'}
                 </button>
               ))}
+            </section>
+          )}
+          {cart?.checks && (
+            <section className="proof" aria-live="polite">
+              <strong>
+                {cart.checks.conflicts.length
+                  ? 'Review required'
+                  : confirm
+                    ? 'Awaiting approval'
+                    : 'Active limits'}
+              </strong>
+              <p>
+                {cart.checks.diet} · ₹{cart.checks.budget.toFixed(2)} maximum{' '}
+                {cart.checks.minutes ? ' · ' + cart.checks.minutes + ' min' : ''}
+              </p>
+              {cart.checks.avoid.length > 0 && <p>Exclude {cart.checks.avoid.join(', ')}</p>}
+              {cart.checks.conflicts.map((c) => (
+                <p key={c} role="alert">
+                  {c}
+                </p>
+              ))}
+              {!!cart.items.length && !cart.checks.conflicts.length && (
+                <p>
+                  ₹{(cart.checks.budget - cart.total).toFixed(2)} remaining · {cart.eta} min ETA
+                </p>
+              )}
             </section>
           )}
           {!cart?.items.length ? (

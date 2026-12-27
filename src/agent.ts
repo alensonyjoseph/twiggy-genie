@@ -65,7 +65,7 @@ export async function chat(owner: string, token: string, action: Action, emit: E
     const p = await call('preview_order')
     const { confirmation_id, expires_at, requires_extra_confirmation, ...cart } = p
     await remember({ id: confirmation_id, extra: false, revision: cart.revision })
-    emit('cart', cart)
+    emit('cart', await call('view_cart'))
     send(cart.items.map((i) => i.quantity + ' × ' + i.name).join(', ') + '. ')
     send('Total ₹' + cart.total.toFixed(2) + ', about ' + cart.eta + ' min. ')
     send('Place this simulated order?')
@@ -201,6 +201,8 @@ export async function chat(owner: string, token: string, action: Action, emit: E
       if (!saved?.ids?.[index - 1]) return send('Which meal should I look up?')
       return await edit({
         dish_id: saved.ids[index - 1],
+        operation: saved.replace ? 'swap' : 'add',
+        replace_id: saved.replace,
         quantity: saved.quantity ?? 1,
         constraints: saved.filters,
       })
@@ -212,7 +214,9 @@ export async function chat(owner: string, token: string, action: Action, emit: E
       const constraints = saved?.ids?.includes(action.dish) ? saved.filters : {}
       return await edit({
         dish_id: action.dish,
-        operation: action.operation,
+        operation:
+          action.operation ?? (saved?.replace && saved.ids.includes(action.dish) ? 'swap' : 'add'),
+        replace_id: saved?.replace,
         quantity: action.quantity ?? (action.operation ? 1 : (saved?.quantity ?? 1)),
         constraints,
       })
@@ -229,6 +233,72 @@ export async function chat(owner: string, token: string, action: Action, emit: E
       ? Number(count) || ['zero', 'one', 'two', 'three', 'four', 'five'].indexOf(count)
       : undefined
     const item = selected(cart, text)
+    if (
+      cart.items.length &&
+      Object.keys(intent.f).length &&
+      !/^(remove|delete|swap|replace)/.test(text)
+    ) {
+      const current = await call('view_cart')
+      emit('cart', current)
+      const check = current.checks
+      if (check && current.items.length === 1) {
+        const line = current.items[0]
+        const units = quantity ?? (/^double/.test(text) ? line.quantity * 2 : line.quantity)
+        const total = Math.round(line.price * units * 100) / 100
+        const reasons = [...check.conflicts]
+        if (total > check.budget)
+          reasons.push(
+            units + ' portions cost ₹' + total.toFixed(2) + ' against ₹' + check.budget.toFixed(2),
+          )
+        if (reasons.length) {
+          const found = await call('search_restaurants', { ...hard, limit: 120 })
+          const choices = found.restaurants
+            .flatMap((r) => r.dishes)
+            .filter((d) => d.id !== line.id && d.price * units <= check.budget)
+            .sort((a, b) => a.eta - b.eta || a.price - b.price)
+            .slice(0, 3)
+          const why = 'Cart unchanged. Previous approval cleared. ' + reasons.join('. ') + '. '
+          if (!choices.length)
+            return send(
+              why + 'No replacement fits. Would you like fewer portions or to remove this item?',
+            )
+          await pool().query(
+            "UPDATE accounts SET context=jsonb_set(context,'{options}',$2::jsonb) WHERE id=$1 AND revision=$3",
+            [
+              owner,
+              JSON.stringify({
+                ids: choices.map((d) => d.id),
+                quantity: units,
+                filters: hard,
+                replace: line.id,
+              }),
+              current.revision,
+            ],
+          )
+          emit('options', choices)
+          return send(
+            why +
+              'Replace with ' +
+              units +
+              ' portions? ' +
+              choices
+                .map(
+                  (d, i) =>
+                    i +
+                    1 +
+                    '. ' +
+                    d.name +
+                    ' ₹' +
+                    (units * d.price).toFixed(2) +
+                    ' · ' +
+                    d.eta +
+                    ' min',
+                )
+                .join(' / '),
+          )
+        }
+      }
+    }
     if (/^(change|adjust|edit)( my| the)? (cart|order|quantity|it)$/.test(text))
       return send('Which dish should I change?')
     if (

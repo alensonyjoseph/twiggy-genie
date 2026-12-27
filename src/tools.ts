@@ -39,6 +39,15 @@ const cart = z.object({
   currency: z.literal('INR'),
   eta: z.number(),
   revision: z.number(),
+  checks: z
+    .object({
+      budget: z.number(),
+      minutes: z.number().nullable(),
+      avoid: z.array(z.string()),
+      diet: z.string(),
+      conflicts: z.array(z.string()),
+    })
+    .optional(),
 })
 const preview = cart.extend({
   confirmation_id: id,
