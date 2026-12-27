@@ -1,6 +1,6 @@
-# Round 2 evidence · 25 December 2026
+# Round 2 evidence · 27 December 2026
 
-Runtime commit 467a0a0, https://twiggy-genie-alen.vercel.app. Follow README for target variables. PASS applies only to the stated checks. The baseline and secondary protocol are entrant-written harnesses. No points are self-awarded.
+Runtime commit cf59724, https://twiggy-genie-alen.vercel.app. Follow README for target variables. PASS applies only to the stated checks. The baseline and secondary protocol are entrant-written harnesses. No points are self-awarded.
 
 |Requirement|Weight|Result|Executable evidence|
 |---|---:|---|---|
@@ -12,8 +12,9 @@ Runtime commit 467a0a0, https://twiggy-genie-alen.vercel.app. Follow README for 
 |M5 Deterministic guardrails|15|PASS|tsx tests/guards.ts on public URL checked diet, allergen, cart budget, owner, double placement and cancellation. npm run additional checked eight long untrusted descriptions, closed stores and high-value cases. npm run bonus rejected duplicate guest additions and stale approvals.|
 |M6 Reproducibility|10|PASS|Both HTTP harnesses processed 40 official intents, recording metrics and outcome traces. See README and evidence.json.|
 |Unchanged sample gate|included|FAIL|npm run eval failed IDs 5, 15, 29, 34. No exact match was invented. npm run protocol passed 40 handling checks with three accepted replacements and one safe stop.|
-|Engineering build and release checks|10|PASS|npm ci on clean archive, npm run build, TypeScript, production deployment, npm run audit:history and fresh Chrome context. Local clean build at 49c6a04, final app built by Vercel at f246bb4.|
-|Public GitHub and sustained uptime|included|UNVERIFIED|No public repository authorized. Commit history includes 21, 22 and 25 Dec. Five distinct days are not established. Future uptime through 31 Jan requires monitoring.|
+|Engineering build and release checks|10|PASS|npm ci on clean archive, npm run build, TypeScript, production deployment, npm run audit:history and fresh Chrome context. Local clean build at 8673ee8, final app built by Vercel at cf59724.|
+|Public source|included|PASS|Anonymous HTTP access verified on GitHub.|
+|History and future uptime|included|UNVERIFIED|Four IST dates (21, 22, 26, 27 December). Five-day checklist unresolved. Monitor until 31 January.|
 |G1 streaming and tool trace|additional|PASS|npm run browser plus streamed event traces in both scorers. NDJSON tool and response events, no generative token streaming.|
 |G2 preferences|additional|PASS|npm run browser tested My usual after login and declined it before placement.|
 |G3 tracking|additional|PASS|npm run browser observed PLACED, ACCEPTED, PREPARING, OUT FOR DELIVERY and DELIVERED.|
@@ -37,3 +38,9 @@ Private local logs are intentionally untracked. The December 25 public runs use 
 - UNVERIFIED · Hidden tasks, human consent in third-party clients, physical microphone operation, native function calling on the hosted deployment and continued availability after the last check. A pass on finite examples does not establish universal language understanding.
 
 The raw sample files and per-turn reports remain private. No hidden evaluation or judge score is claimed.
+
+## December 27 release
+
+The first production batch ran on 8673ee8. It passed 14 cart probes, 50 wording variants, two-session group ordering, live guards, late exclusions, and local native-model journey. The consent scenario scored 39/40. Applying the same limit to explanatory searches hid the cheapest eligible total on case 34. The first fix (6a5a7b5) failed TypeScript compilation due to a shadowed name. The corrected build cf59724 separated that diagnostic from the ordering path. The rerun uses the same scripts. See evidence.json for individual runs. The native hosted LLM and physical audio remain unverified.
+
+Reproduce the two conflict scenarios with EVAL_TARGET set as in README and run node tests/conflict.mjs. At ₹150 the app must preserve the original line and reject its old approval. In the separate ₹500 scenario the offered choice must support an explicitly selected safe swap. Tests use synthetic users and the official catalogue.

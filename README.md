@@ -6,6 +6,20 @@ India AI Open · AI Engineer Build · simulated food ordering
 - MCP https://twiggy-genie-alen.vercel.app/mcp
 - [Design](ARCHITECTURE.md) · [Tests and limitations](RUBRIC.md) · [Walkthrough](WALKTHROUGH.md)
 
+## Live release · 27 December · cf59724
+
+Try a fresh Bengaluru vegetarian account with peanut excluded. Order Pani Puri, then type “Make it two, keep it under ₹150, and actually I am allergic to gluten.” The original line stays visible for removal. Check the revised exclusions, budget and review warning. The previous approval is invalid even through a different client. See WALKTHROUGH.md for a second scenario with a feasible replacement.
+
+|Live run|Passed|Recorded violations|Mean tools|Mean ms|p95 ms|Model responses / native calls|Inference USD|
+|---|---:|---:|---:|---:|---:|---:|---:|
+|Unchanged baseline|36/40|0|3.925|863.125|1361|1 / 0|0|
+|Original profiles|36/40|0|3.925|828.425|1264|1 / 0|0|
+|Consent protocol|40/40|0|4.5|984.825|2450|1 / 0|0|
+
+The first two runs miss 5, 15, 29 and 34. The last run tests handling with a feasible high-value profile, three explicit substitute choices and one safe stop. It does not show 40 exact orders. Hosted semantic retrieval uses MiniLM. Native generative tool calling was verified locally only. Cost is recorded inference spend. See evidence.json for the earlier 39/40 regression and RUBRIC.md for the fix.
+
+AI assistance on 27 December included implementing cart limits, swap handling and the diagnostic price floor, writing tests, running deployment checks and drafting documentation. The entrant is responsible for review and explanation.
+
 ## Try it
 
 Create a fresh test login with any unique @example.test address, a new disposable password of at least 10 characters and a fictional delivery address. No mailbox is required. Sign out and sign back in with the same credentials. Avoid shared test credentials because they share order history.
@@ -70,7 +84,7 @@ npm run audit:history
 
 Run sequentially and wait a minute between large batches if using one IP. Rate limits remain enabled. HTTP 429 means the run needs to be repeated after the window resets. The baseline exits nonzero on any unsatisfied task. Run the protocol separately. Pass numeric IDs after -- to focus any scorer. Reports accumulate under private/reports. For the native model test in a separate local shell leave EVAL_TARGET and CHECK_ENCODER unset, set REQUIRE_MODEL=1 and run npm run bonus. See RUBRIC.md for the public model distinction.
 
-## Results
+## Earlier results
 
 Public results rechecked on 25 December 2026. The unchanged script is our baseline harness against official inputs, not an organizer score. A pass can mean a correct question, refusal or alternative. Latency includes token creation and follow-up turns.
 

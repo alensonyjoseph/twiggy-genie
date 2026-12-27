@@ -1,9 +1,9 @@
-# Three lines for the submission form
+# Submission
 
-Twiggy Genie connects a streaming food chat and external assistants to the same eight authenticated MCP tools across six cities.
-It checks diet, allergens, ETA and total cost, then binds checkout to a single-use preview with a second approval above ₹2,000.
-It supports Hinglish edits, semantic suggestions, shared cart links and live simulated delivery tracking.
+https://github.com/alensonyjoseph/twiggy-genie
 
-Live app https://twiggy-genie-alen.vercel.app
+https://twiggy-genie-alen.vercel.app
 
-Use the repository URL after publication. Verify the live app and the public source while signed out. Submit personally. The walkthrough is also required.
+Twiggy Genie lets a streaming web assistant and external AI clients order simulated meals through eight authenticated MCP tools.
+Change an allergy or budget mid-order and Genie rechecks the cart, revokes old approvals and offers verified replacements when feasible.
+It supports Hinglish edits, group invites, semantic search, two-step approval above ₹2,000 and live delivery tracking.

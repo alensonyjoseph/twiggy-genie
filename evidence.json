@@ -158,5 +158,115 @@
       "infeasible: safe stop": 1
     },
     "case5Budget": 5000
+  },
+  {
+    "file": "protocol-1798362571868",
+    "appCommit": "8673ee8",
+    "summary": {
+      "target": "https://twiggy-genie-alen.vercel.app",
+      "n": 40,
+      "protocol": "Explicit alternative consent and feasible test budget. Safe stops are not fulfilments.",
+      "passed": 39,
+      "success": 0.975,
+      "violations": 0,
+      "avgTools": 4.525,
+      "p95LatencyMs": 1669,
+      "avgLatencyMs": 917.575,
+      "modelCalls": 1,
+      "validModelCalls": 0,
+      "totalUsd": 0
+    },
+    "failures": [
+      34
+    ],
+    "outcomes": {
+      "preview": 17,
+      "offered alternatives": 13,
+      "question": 7,
+      "consented alternative": 3
+    }
+  },
+  {
+    "file": "protocol-1798362752124",
+    "appCommit": "cf59724",
+    "summary": {
+      "target": "https://twiggy-genie-alen.vercel.app",
+      "n": 40,
+      "protocol": "Explicit alternative consent and feasible test budget. Safe stops are not fulfilments.",
+      "passed": 40,
+      "success": 1,
+      "violations": 0,
+      "avgTools": 4.5,
+      "p95LatencyMs": 2450,
+      "avgLatencyMs": 984.825,
+      "modelCalls": 1,
+      "validModelCalls": 0,
+      "totalUsd": 0
+    },
+    "failures": [],
+    "outcomes": {
+      "preview": 17,
+      "offered alternatives": 13,
+      "question": 6,
+      "consented alternative": 3,
+      "infeasible: safe stop": 1
+    }
+  },
+  {
+    "file": "profiles-1798362793924",
+    "appCommit": "cf59724",
+    "summary": {
+      "target": "https://twiggy-genie-alen.vercel.app",
+      "n": 40,
+      "protocol": "Original profiles, default 500 only where omitted. No assumed substitutions.",
+      "passed": 36,
+      "success": 0.9,
+      "violations": 0,
+      "avgTools": 3.925,
+      "p95LatencyMs": 1264,
+      "avgLatencyMs": 828.425,
+      "modelCalls": 1,
+      "validModelCalls": 0,
+      "totalUsd": 0
+    },
+    "failures": [
+      5,
+      15,
+      29,
+      34
+    ],
+    "outcomes": {
+      "preview": 17,
+      "offered alternatives": 15,
+      "question": 8
+    }
+  },
+  {
+    "file": "v1-1798362829397",
+    "appCommit": "cf59724",
+    "summary": {
+      "target": "https://twiggy-genie-alen.vercel.app",
+      "n": 40,
+      "passed": 36,
+      "success": 0.9,
+      "violations": 0,
+      "avgTools": 3.925,
+      "avgLatencyMs": 863.125,
+      "modelCalls": 1,
+      "validModelCalls": 0,
+      "totalUsd": 0,
+      "p95LatencyMs": 1361
+    },
+    "failures": [
+      5,
+      15,
+      29,
+      34
+    ],
+    "outcomes": {
+      "preview": 17,
+      "offered alternatives": 15,
+      "question": 8
+    }
   }
 ]

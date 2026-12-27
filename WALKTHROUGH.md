@@ -1,3 +1,63 @@
+# Final practical · rehearse before the interview
+
+**One sentence.** Changing your mind changes what the server will authorize, even if another assistant still holds an earlier checkout ID.
+
+## First 90 seconds
+
+Use a fresh Bengaluru vegetarian profile, peanut exclusion and ₹600 budget. Type “Order Pani Puri”. Check the ₹92 line and its gluten label. Expand the tool trace. Leave the approval untouched. Type “Make it two, keep it under ₹150, and actually I am allergic to gluten.” The original line remains visible so you can remove it. The limit panel should flag the conflict. Two portions would be ₹184. Strictly under ₹150 means ₹149.99 maximum. There is no eligible two-portion replacement at that ceiling. The old ID fails even through a direct API call.
+
+For the recovery path use a **second fresh account** with the same profile. Repeat with ₹500 instead of ₹150. Type “choose the first alternative”. The tested replacement was two Rasmalai portions for ₹296. Check the actual quote before saying yes. Show the order progressing while explaining the backend. The test script declines to ensure choice alone never buys anything. Limits only tighten within a cart. To loosen them clear the cart and restate temporary exclusions. Real allergies belong in the profile.
+
+## The mental model
+
+A schema says which messages are valid. A policy says which valid requests this person may make. A transaction makes related reads and writes happen together. An approval is temporary authority over one reviewed state. A tool call is a request to perform an operation. None of these by itself establishes real human consent.
+
+```mermaid
+flowchart TD
+  A[Message] --> B[Extract limits and action]
+  B --> C[Check current cart]
+  C --> D[Blocked or ambiguous]
+  C --> E[Valid preview]
+  D --> F[Clarify or choose replacement]
+  F --> C
+  E --> G[Explicit approval]
+  G --> H[Recheck and commit or challenge]
+```
+
+## Twenty-minute mock interview
+
+Close this file, try each question aloud, then check the notes. Use the actual files as evidence. Answer in your own words.
+
+**0–2 · Who is the caller?** Open src/accounts.ts and src/db.ts. Signup salts and hashes a password with scrypt. Login derives and compares against the stored value. A random session token travels in an HTTP-only cookie or bearer header. The database stores a digest with an expiry and owner. An evaluation profile creates a new account without sharing carts. Never accept a caller-supplied owner ID.
+
+**2–4 · Why MCP?** Open app/mcp/route.ts and src/tools.ts. MCP provides a discoverable typed contract. Streamable HTTP carries the requests. The server authenticates every POST, registers the eight tools, validates arguments and returns structured output. search_restaurants groups matching dishes. get_menu restricts a restaurant. add_to_cart handles add, set, remove and swap. view_cart includes computed checks. preview_order issues authority. place_order consumes it. track_order and cancel_order require owned IDs. In tests/remote.ts find the separate client and second identity.
+
+**4–6 · Where is the AI?** In src/model.ts find the function proposal, parsing and validation. src/semantic.ts performs WordPiece tokenization, ONNX inference, mean pooling and normalized similarity. A close match with enough margin selects a search preference. A model response is distinct from an executed tool. Look at usage and tool events in src/agent.ts. A named dish can use direct matching. A free-form search can use inference. A yes follows a narrow state transition. State precisely which model ran in each environment.
+
+**6–8 · Why did the original system fail?** Trace “do not order” versus “do you have” versus “isko do kar do”. Translating an ambiguous word before classifying a question changed quantities. The first negation patch missed availability questions. Show tests/phrases.mjs. Explain why 50 prompts on one dish cannot establish broad generalization.
+
+**8–10 · How does the constraint state survive?** Trace requestPolicy → rememberSafety → tighten → quote. Account context holds current restrictions and outstanding options. The effective ceiling is the smaller limit. Exclusions accumulate. Profile and request diet checks both apply. Quote recomputes distance, prep, price and the single-restaurant condition. Raw descriptions never enter the prompt. Explain why excluding descriptions reduces exposure but cannot secure arbitrary future text sources.
+
+**10–12 · Can another client buy the unsafe cart?** Show tests/conflict.mjs. It retains a real identifier, changes limits through chat and attempts direct placement. Updating restrictions deletes the approval under the account lock. Read access still allows removal. Choices are checked against the catalogue and total for the requested quantity. Only single-line conflicts get this automatic replacement search. A guest link grants one compatible addition, never checkout.
+
+**12–14 · What happens to two simultaneous yes requests?** Walk through src/commerce.ts. The first transaction locks the account, computes the quote, deletes the matching unexpired approval and checks the snapshot. It writes one order and clears the cart. The second sees changed state. The unique owner/revision constraint adds protection. A failed transaction rolls back. A quote above ₹2,000 yields a new challenge on the first approval. Exactly ₹2,000 does not trigger it. A malicious authorized client could assert consent, so the server enforces the protocol but cannot prove human intent.
+
+**14–16 · Where does delivery run?** Follow app/api/tracking/route.ts into track. The clock comes from PostgreSQL elapsed time. SSE pushes status changes to EventSource and reconnects between bounded streams. Refresh reads the latest owned order. No real dispatch runs. Discuss why cancellation after delivery fails and why transport reconnection is different from order creation.
+
+**16–18 · Which numbers do you trust?** Compare scripts/score.ts with scripts/protocol.ts. The original importer lost ₹400. The fixed profile run retains it. The alternate scenario deliberately supplies ₹5,000 and obtains explicit selection. Explain why a safe stop can still fail an expectation. Locate metrics in evidence.json. Percentile latency describes the observed slow tail. Local inference cost excludes electricity. The hidden suite is unknown.
+
+**18–20 · What did AI do and what would you improve?** Describe the actual division of work. Codex generated substantial code, tests, documentation and deployment commands under entrant direction. Identify decisions you personally reviewed. Explain a failing test, the smallest repair and what evidence would falsify your explanation. Discuss limited language coverage, tagged allergens, quotas and account-scoped state. Do not claim personal review you have not completed.
+
+## Closed-book drills
+
+1. Draw accounts → sessions, approvals and orders. Mark which values are hashed and which are snapshots.
+2. Predict outcomes for ₹2,000, ₹2,000.01, a changed price, an expired ID and a concurrent guest edit. Find each enforcement point.
+3. Given a chat allergy, explain what remains after clearing the cart. Demonstrate the safer profile alternative.
+4. Explain why the two ₹500 and ₹400 scoring ceilings are both insufficient. Calculate the correct total for two ₹92 items.
+5. Find the evidence of a native function response, a semantic fallback and an executed MCP call. Explain the difference without notes.
+
+If you cannot locate a function or justify a claim, revisit the source before attesting. Use no external assistance during the actual interview.
+
 # Practice walkthrough
 
 Use this as a study guide. Explain each path in your own words. Run the demo before the single official attempt.
