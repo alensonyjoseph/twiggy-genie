@@ -48,7 +48,7 @@ export function requestPolicy(text: string) {
     /^no[,!]/.test(text) ||
     /^yes\b.+\b(?:but|if|unless|except|only)\b/.test(text)
   const browse =
-    /\b(?:how much|how long|what(?:'s| is) the price|price|cost|show|menu|list|find|suggest|recommend|browse|do you have|available|options|tell me|can i see|kitne|kitna)\b/.test(
+    /\b(?:how much|how long|what(?:'s| is) the price|price|cost|show|menu|shortlist|compare|list|find|suggest|recommend|browse|do you have|available|options|tell me|can i see|kitne|kitna)\b/.test(
       text,
     ) ||
     /^(?:what|which|is there|are there|does|do you|do they|do we|do i|is it|is the|could i see|can you tell)\b/.test(
