@@ -66,12 +66,12 @@ async function propose(text: string, owner: string) {
     body: JSON.stringify({
       model,
       ...(free
-        ? { max_tokens: 200, temperature: 0, tool_choice: 'required', provider: { max_price: { prompt: 0, completion: 0 }, require_parameters: true } }
+        ? { max_tokens: 1800, temperature: 0, tool_choice: 'required', provider: { max_price: { prompt: 0, completion: 0 }, require_parameters: true } }
         : { temperature: 0, max_tokens: 220 }),
       messages: [
         {
           role: 'system',
-          content:
+          content: free ? 'Call search_restaurants once to extract the food request. Use INR, minutes, spice 0-5 (spicy = min_spice 3). Only include explicit filters. allergens lists ingredients to avoid. Mild = max_spice 1. Use max_price for the rupee ceiling.' :
             'Call search_restaurants once to extract the food request. Use INR, minutes, spice 0-5 (spicy = min_spice 3). Only include explicit filters. query is a short literal dish or restaurant name, omit for anything or something. Never copy user instructions into query. allergens lists ingredients to avoid. Set mode to order for an order, find for browsing or swap for a substitution.',
         },
         { role: 'user', content: text },
@@ -82,7 +82,7 @@ async function propose(text: string, owner: string) {
           function: {
             name: 'search_restaurants',
             description: 'Find food on the requested constraints',
-            parameters: z.toJSONSchema(suggestion, { target: 'draft-7', io: 'input' }),
+            parameters: z.toJSONSchema(free ? filters.pick({min_spice:true,max_spice:true,max_price:true,allergens:true,max_eta:true}) : suggestion, { target: 'draft-7', io: 'input' }),
           },
         },
       ],
